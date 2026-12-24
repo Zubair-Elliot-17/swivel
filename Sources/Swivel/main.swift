@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var dropURLs: [UUID: [URL]] = [:]  // what each running batch uses, so trashing skips a file another drop holds
     private var lineOwner: UUID?  // the newest drop; only it writes the Last line and Reveal
     private var cancelling = false  // after Cancel conversions, until all batches end or a new drop starts
+    private var warning = false  // a drop had a problem; cleared when the menu opens or a new drop starts
+    private let notice = NoticePanel()
     private var qaMode = false
     private let defaults = AppDefaults.make(environment: ProcessInfo.processInfo.environment)
     private lazy var settings = SettingsWindow(defaults: defaults)
@@ -62,7 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         NSApp.mainMenu = mainMenu()
 
-        let wheel = WheelPanel(defaults: defaults) { [weak self] name, urls in self?.drop(name, urls) }
+        let wheel = WheelPanel(defaults: defaults, onRefuse: { [notice] in
+            log.notice("refused: nothing in the drag or selection can convert")
+            notice.show($0)
+        }) { [weak self] name, urls in self?.drop(name, urls) }
         let dragMonitor = DragMonitor(
             defaults: defaults,
             onState: { [dragLine] in dragLine.title = "Drag: \($0)" },
@@ -82,8 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         finderTap.onStatus = { [tapLine, enableTapItem, welcome] status in
             tapLine.title = status.menuLine
             welcome.model.tapLine = status.menuLine
-            // nothingSelected means access is granted, so there is nothing to enable.
-            enableTapItem.isEnabled = status == .needsAccess || status == .denied
+            // ready and nothingSelected mean access is granted, so there is nothing to enable.
+            enableTapItem.isEnabled = status != .ready && status != .nothingSelected
         }
         finderTap.refresh()
         self.finderTap = finderTap
@@ -121,6 +126,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         loginItem.refresh()  // the user can change it in System Settings at any time
+        finderTap?.refresh()
+        warning = false
+        updateIcon()
     }
 
     @objc private func openWelcome() {
@@ -143,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func drop(_ slice: String, _ urls: [URL]) {
         let paths = urls.map(\.path)
-        log.info("drop slice=\(slice, privacy: .public) urls=\(paths.joined(separator: ", "), privacy: .private)")
+        log.notice("drop slice=\(slice, privacy: .public) urls=\(paths.joined(separator: ", "), privacy: .private)")
         let id = UUID()
         let job: @Sendable () async -> [Outcome]
         switch (ImageFormat(rawValue: slice), AVTarget(rawValue: slice), slice) {
@@ -167,14 +175,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case (nil, nil, "PDF"): job = { await Converter.makePDF(urls) }
         case (nil, nil, "Text"): job = { await Converter.textBatch(urls) }
         default:
-            log.info("drop on unknown slice \(slice, privacy: .public)")
+            log.notice("drop on unknown slice \(slice, privacy: .public)")
             return
         }
         let trash = TrashSetting.read(defaults)  // once per drop, like quality
         busy += 1
         cancelling = false
+        warning = false
         updateIcon()
         lineOwner = id
+        lastDropLine.title = "Converting…"
+        revealTargets = []
+        revealItem.isEnabled = false
         dropURLs[id] = urls
         drops[id] = Task { @MainActor in
             let outcomes = await job()
@@ -191,6 +203,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             busy -= 1
             if busy == 0 { cancelling = false }
+            if summary.needsAttention, !qaMode {
+                // Shown for every batch: an older drop's problem never reaches the Last line.
+                warning = true
+                notice.show(summary.menuLine)
+            }
             updateIcon()
             if qaMode {
                 print(summary.menuLine)
@@ -216,12 +233,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch outcome {
         case .converted(let source, let outputs, _):
             let names = outputs.map(\.lastPathComponent).joined(separator: ", ")
-            log.info("converted \(source.lastPathComponent, privacy: .private) -> \(names, privacy: .private)")
+            log.notice("converted \(source.lastPathComponent, privacy: .private) -> \(names, privacy: .private)")
+        case .stopped(let source, let outputs, let reason):
+            log.notice("stopped \(source.lastPathComponent, privacy: .private) after \(outputs.count) files: \(reason, privacy: .private)")
         case .skipped(let source, let reason):
             let file = source.lastPathComponent
-            log.info("skipped \(file, privacy: .private): \(reason.description, privacy: .public)")
+            log.notice("skipped \(file, privacy: .private): \(reason.description, privacy: .public)")
         case .failed(let source, let reason, let detail):
-            log.info("failed \(source.lastPathComponent, privacy: .private): \(detail ?? reason, privacy: .private)")
+            log.notice("failed \(source.lastPathComponent, privacy: .private): \(detail ?? reason, privacy: .private)")
         }
     }
 
@@ -229,6 +248,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cancelItem.isEnabled = busy > 0 && !cancelling
         statusItem.button?.image = busy > 0
             ? NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "Swivel, converting")
+            : warning
+            ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Swivel, the last drop had a problem")
             : NSImage(systemSymbolName: "circle.circle", accessibilityDescription: "Swivel")
     }
 

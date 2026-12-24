@@ -161,7 +161,7 @@ func nonImagesAreSkipped(name: String) async throws {
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: source.path) }  // so cleanUp can remove it
     if name == "notes.txt" { try Data("hello".utf8).write(to: source) }
     let before = try files(in: dir)
-    #expect(await Converter.convert(source, to: .jpeg) == .skipped(source: source, .notImage))
+    #expect(await Converter.convert(source, to: .jpeg) == .skipped(source: source, name == "missing.png" ? .missing : .notImage))
     #expect(try files(in: dir) == before)
 }
 

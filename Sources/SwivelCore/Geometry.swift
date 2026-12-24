@@ -1,5 +1,7 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 /// What a drop is, which picks the wheel; each kind has its own stored layout.
@@ -25,9 +27,32 @@ public enum Geometry {
     public static let videoSlices = AVTarget.allCases.map(\.rawValue)
     public static let audioSlices = [AVTarget.m4a.rawValue, AVTarget.wav.rawValue]
 
-    /// The kind of a drop: the first file's, from its extension only (no file reads on the drag path).
+    private static let imageTypes = (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []).compactMap { UTType($0) }
+    private static let avTypes = AVURLAsset.audiovisualTypes().compactMap { UTType($0.rawValue) }
+
+    /// False only for what surely can't convert, from the name alone: folders, and known types ImageIO, PDFKit and AVFoundation don't open.
+    /// No or an unknown extension gets the benefit of the doubt; the converter decides from the content.
+    static func mayConvert(_ url: URL) -> Bool {
+        guard !url.hasDirectoryPath else { return false }
+        let ext = url.pathExtension.lowercased()
+        // Named, since a Mac without a player for them has no type for these.
+        guard !["mkv", "webm"].contains(ext) else { return false }
+        guard !ext.isEmpty, let type = UTType(filenameExtension: ext), !type.isDynamic else { return true }
+        // Playlists are in AVFoundation's list too, but aren't media files.
+        return type.conforms(to: .pdf) || imageTypes.contains(where: type.conforms)
+            || type.conforms(to: .audiovisualContent) && avTypes.contains(where: type.conforms)
+    }
+
+    /// What to tell the user instead of opening a wheel, or nil when at least one file may convert.
+    public static func refusal(for urls: [URL]) -> String? {
+        guard let first = urls.first, !urls.contains(where: mayConvert) else { return nil }
+        let package = UTType(tag: first.pathExtension, tagClass: .filenameExtension, conformingTo: .package)?.isDynamic == false
+        return first.hasDirectoryPath && !package ? "Swivel can't convert folders" : "Swivel can't convert .\(menuName(first.pathExtension.lowercased())) files"
+    }
+
+    /// The kind of a drop: that of the first file that may convert, from its extension only (no file reads on the drag path).
     public static func kind(for urls: [URL]) -> FileKind {
-        guard let ext = urls.first?.pathExtension, !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return .image }
+        guard let ext = (urls.first(where: mayConvert) ?? urls.first)?.pathExtension, !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return .image }
         if type.conforms(to: .movie) { return .video }
         if type.conforms(to: .audio) { return .audio }
         return .image

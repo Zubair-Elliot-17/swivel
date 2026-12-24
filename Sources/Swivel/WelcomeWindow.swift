@@ -100,7 +100,7 @@ struct WelcomeView: View {
     let defaults: UserDefaults
 
     static func steps(_ keys: TriggerKeys) -> [String] {
-        ["Drag a file.", "While dragging, tap \(TriggerSetting.label(keys)).", "Drop it on a format."]
+        ["Drag a file from Finder.", "After the drag starts, tap \(TriggerSetting.label(keys)).", "Drop it on a format."]
     }
 
     var body: some View {

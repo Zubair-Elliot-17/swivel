@@ -26,6 +26,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSUIElement</key><true/>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSAppleEventsUsageDescription</key><string>Swivel reads the files you've selected in Finder so it can convert them.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Swivel saves converted files next to the originals on your Desktop.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Swivel saves converted files next to the originals in Documents.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Swivel saves converted files next to the originals in Downloads.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>Swivel saves converted files next to the originals on this drive.</string>
+    <key>NSNetworkVolumesUsageDescription</key><string>Swivel saves converted files next to the originals on this network volume.</string>
 </dict>
 </plist>
 PLIST

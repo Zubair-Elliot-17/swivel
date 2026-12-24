@@ -67,7 +67,7 @@ final class DragMonitor {
         let flags = CGEventSource.flagsState(.combinedSessionState)
         let down = keys.drag(shift: flags.contains(.maskShift), control: flags.contains(.maskControl))
         if trigger.tick(shift: down.shift, control: down.control, live: isLive) {
-            log.info("trigger")
+            log.notice("trigger")
             setState("wheel requested")
             onTrigger(NSEvent.mouseLocation)
         }
@@ -86,7 +86,7 @@ final class DragMonitor {
     }
 
     private func setState(_ state: String) {
-        log.info("drag state: \(state, privacy: .public)")
+        log.notice("drag state: \(state, privacy: .public)")
         onState(state)
     }
 }

@@ -15,9 +15,12 @@ final class WheelPanel {
     let view: WheelView
     private var pendingHide: Timer?
     private var keyWatch: Timer?
+    private let onRefuse: (String) -> Void
 
     /// `defaults` holds the user's wheel layouts (the QA suite in QA mode).
-    init(defaults: UserDefaults, onDrop: @escaping (String, [URL]) -> Void) {
+    /// `onRefuse` gets a message when nothing in the drag or selection can convert; a drag then sees that message in place of the slices.
+    init(defaults: UserDefaults, onRefuse: @escaping (String) -> Void = { _ in }, onDrop: @escaping (String, [URL]) -> Void) {
+        self.onRefuse = onRefuse
         view = WheelView(frame: NSRect(origin: .zero, size: wheelSize), defaults: defaults)
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
@@ -30,6 +33,7 @@ final class WheelPanel {
             self?.hide()
         }
         view.onDismiss = { [weak self] in self?.hide() }
+        view.onRefuse = onRefuse
         // Own-app clicks never reach a global monitor, so this only sees clicks outside the wheel.
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.hideClickMode() }
@@ -44,6 +48,7 @@ final class WheelPanel {
     /// Opens the wheel at `point` for `urls` already chosen (Finder selection); a click picks the slice.
     func showForClick(at point: NSPoint, urls: [URL]) {
         hide()
+        if let message = Geometry.refusal(for: urls) { return onRefuse(message) }
         view.show(Geometry.kind(for: urls))
         view.clickURLs = urls
         place(at: point)
@@ -110,11 +115,15 @@ final class WheelPanel {
     }
 }
 
-/// Drop target that maps the drag location to a slice and accepts a copy only on a slice (D4).
+/// Drop target that maps the drag location to a slice and accepts a drop only on a slice (D4).
 /// With `clickURLs` set it is a click target instead: hover highlights, a click converts or dismisses.
 final class WheelView: NSView {
     var onDrop: ((String, [URL]) -> Void)?
     var onDismiss: (() -> Void)?
+    var onRefuse: ((String) -> Void)?
+    /// Shown instead of the slices when this drag holds nothing Swivel can convert. The disc stays under the pointer to take
+    /// (and refuse) the release, which would otherwise reach the Finder window below and move the file.
+    private(set) var refusal: String?
     var clickURLs: [URL]? {
         didSet { setAccessibilityChildren(clickURLs == nil ? nil : sliceElements) }
     }
@@ -126,6 +135,7 @@ final class WheelView: NSView {
 
     /// Shows the user's layout for `kind`; AX elements are always rebuilt, since equal lists can differ in kind (OV2).
     func show(_ kind: FileKind) {
+        refusal = nil
         self.kind = kind
         slices = Geometry.slices(for: kind, defaults: defaults)
         sliceElements = makeSliceElements()
@@ -202,14 +212,30 @@ final class WheelView: NSView {
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         // The wheel opens under the pointer, so this comes at once; the set stays fixed for the show (Q3).
-        if clickURLs == nil { show(Geometry.kind(for: fileURLs(sender))) }
+        if clickURLs == nil {
+            let urls = fileURLs(sender)
+            if let message = Geometry.refusal(for: urls) {
+                if refusal != message { onRefuse?(message) }  // once per show, not on every re-entry
+                refusal = message
+                highlight = nil
+                needsDisplay = true
+                return []
+            }
+            show(Geometry.kind(for: urls))
+        }
         return draggingUpdated(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard clickURLs == nil else { return [] }
+        guard clickURLs == nil, refusal == nil else { return [] }
+        // A held Control or Command narrows the mask to link or generic; .move is never accepted (the source would delete the file).
+        let mask = sender.draggingSourceOperationMask
+        guard let operation = [NSDragOperation.copy, .link, .generic].first(where: mask.contains) else {
+            highlight = nil
+            return []
+        }
         highlight = slice(for: sender)
-        return highlight != nil && sender.draggingSourceOperationMask.contains(.copy) ? .copy : []
+        return highlight == nil ? [] : operation
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -218,7 +244,10 @@ final class WheelView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let urls = fileURLs(sender)
-        guard let index = slice(for: sender), !urls.isEmpty else { return false }
+        guard refusal == nil, let index = slice(for: sender), !urls.isEmpty else {
+            log.notice("drop refused: \(urls.count) urls, off a slice or empty")
+            return false
+        }
         onDrop?(slices[index], urls)
         return true
     }
@@ -231,6 +260,19 @@ final class WheelView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        if let refusal {
+            NSColor.windowBackgroundColor.withAlphaComponent(0.92).setFill()
+            NSBezierPath(ovalIn: NSRect(x: center.x - outerRadius, y: center.y - outerRadius,
+                                        width: outerRadius * 2, height: outerRadius * 2)).fill()
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            let text = NSAttributedString(string: refusal, attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.labelColor, .paragraphStyle: style,
+            ])
+            let height = text.boundingRect(with: NSSize(width: 160, height: 160), options: .usesLineFragmentOrigin).height
+            text.draw(with: NSRect(x: center.x - 80, y: center.y - height / 2, width: 160, height: height), options: .usesLineFragmentOrigin)
+            return
+        }
         let width = 360 / CGFloat(slices.count)
         // A clear hub passes drops through to the window below (Finder moves the file); a faint fill keeps it ours.
         NSColor.black.withAlphaComponent(0.01).setFill()

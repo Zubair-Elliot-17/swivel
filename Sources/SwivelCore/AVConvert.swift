@@ -27,12 +27,15 @@ public struct AVProbe: Sendable {
     public var opened = false
     /// AVFoundation error code when the asset failed to load.
     public var errorCode: Int?
-    public var playable = false, protected = false
+    /// The whole asset, and the first audio track alone: a video that can't be decoded can still give its audio.
+    public var playable = false, audioPlayable = false, protected = false
     /// Raw `CMTime.seconds`: may be NaN, infinite, negative or huge.
     public var duration = Double.nan
     /// Raw seconds of the first video track's time range; a GIF covers only that span.
     public var videoStart = Double.nan, videoDuration = Double.nan
     public var hasVideo = false, hasAudio = false
+    /// HLG or PQ video, which an H.264 encode flattens to SDR.
+    public var hdr = false
     public var videoCodec: FourCharCode?, audioCodec: FourCharCode?
     /// Natural size after the preferred transform, so a side can be negative.
     public var videoSize = CGSize.zero
@@ -67,7 +70,7 @@ public func avDecision(_ p: AVProbe, _ t: AVTarget) -> AVDecision {
     }
     if p.protected { return .skip(.drm) }
     if t.needsVideo ? !p.hasVideo : !p.hasAudio { return .skip(missing) }
-    if !p.playable { return .skip(.codec) }
+    if t.needsVideo ? !p.playable : !p.audioPlayable { return .skip(.codec) }
     guard p.duration.isFinite, p.duration > 0 else { return .skip(.notSupported) }
     if t.needsVideo {
         let w = abs(p.videoSize.width), h = abs(p.videoSize.height)
@@ -75,13 +78,15 @@ public func avDecision(_ p: AVProbe, _ t: AVTarget) -> AVDecision {
     }
     let type = p.contentType!, avc1 = p.videoCodec == fourCC("avc1"), hvc1 = p.videoCodec == fourCC("hvc1")
     let aac = p.audioCodec == kAudioFormatMPEG4AAC
+    // An MP4 holding PCM won't play in many apps. Only the first audio track decides: iPhone movies carry a second, spatial one.
+    let mp4Audio = !p.hasAudio || [kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2].contains(p.audioCodec)
     switch t {
     case .mp4:
         if type.conforms(to: .mpeg4Movie) && avc1 { return .skip(.alreadyAV(.mp4)) }
-        return avc1 ? .remux : .encode
+        return avc1 && mp4Audio ? .remux : .encode
     case .hevc:
         if type.conforms(to: .mpeg4Movie) && hvc1 { return .skip(.alreadyAV(.hevc)) }
-        return hvc1 ? .remux : .encode
+        return hvc1 && mp4Audio ? .remux : .encode
     case .mov:
         return type.conforms(to: .quickTimeMovie) ? .skip(.alreadyAV(.mov)) : .remux
     case .m4a:
@@ -108,7 +113,17 @@ func wavTooLarge(duration: Double, rate: Double, channels: Int) -> Bool {
     duration * rate * Double(channels) * 2 >= 4 * 1024 * 1024 * 1024
 }
 
+/// Pure: a video conversion may have lost something the output can't show, so Trash keeps the original.
+/// No audio track can mean one AVFoundation doesn't see (MP3 in MP4, AAC in M2TS), as well as a silent recording.
+func mayLoseUnseen(_ p: AVProbe, _ t: AVTarget) -> Bool {
+    guard p.opened, p.hasAudio else { return true }
+    guard avDecision(p, t) == .encode else { return false }
+    // Same video codec, re-encoded only for its audio; or HDR flattened to SDR.
+    return t == .mp4 ? p.videoCodec == fourCC("avc1") || p.hdr : t == .hevc && p.videoCodec == fourCC("hvc1")
+}
+
 /// Pure: `out` kept every audio track with its channels and rate and, when `video`, every video track.
+/// An unknown track (NaN rate) fails every comparison, so it never counts as kept.
 func keepsTracks(_ src: AVProbe, _ out: AVProbe, video: Bool) -> Bool {
     out.audioTracks.count >= src.audioTracks.count && (!video || out.videoTracks >= src.videoTracks)
         && zip(src.audioTracks, out.audioTracks).allSatisfy { $1.channels >= $0.channels && $1.rate >= $0.rate }
@@ -273,13 +288,18 @@ extension Converter {
                 p.videoSize = size.applying(transform)
                 (p.videoStart, p.videoDuration) = (range.start.seconds, range.duration.seconds)
                 p.videoCodec = formats.first.map(CMFormatDescriptionGetMediaSubType)
+                let transfer = formats.first.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_TransferFunction) } as? String
+                p.hdr = [kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG, kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ]
+                    .contains { $0 as String == transfer }
             }
             for audio in try await asset.loadTracks(withMediaType: .audio) {
-                let format = try await audio.load(.formatDescriptions).first
+                // Only the first track must load; a later one that doesn't is recorded as unknown.
+                let format = p.hasAudio ? try? await audio.load(.formatDescriptions).first : try await audio.load(.formatDescriptions).first
                 let asbd = format.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }
-                p.audioTracks.append((asbd?.mSampleRate ?? 0, asbd?.mChannelsPerFrame ?? 0))
+                p.audioTracks.append((asbd?.mSampleRate ?? .nan, asbd?.mChannelsPerFrame ?? 0))
                 guard !p.hasAudio else { continue }
                 p.hasAudio = true
+                p.audioPlayable = try await audio.load(.isPlayable)
                 p.audioCodec = format.map(CMFormatDescriptionGetMediaSubType)
                 if let asbd { (p.audioRate, p.audioChannels) = (asbd.mSampleRate, asbd.mChannelsPerFrame) }
             }

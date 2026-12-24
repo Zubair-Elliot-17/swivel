@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
-import SwivelCore
+@testable import SwivelCore
 
 // Pure: trashCandidates only picks sources; nothing here moves a file.
 
@@ -12,7 +12,7 @@ private func ok(_ src: String, _ out: String..., complete: Bool = true) -> Outco
 private let noVideo: @Sendable (URL) async -> Bool = { _ in false }
 
 private func names(_ outcomes: [Outcome], slice: String, isVideo: @escaping @Sendable (URL) async -> Bool = noVideo) async -> [String] {
-    await Trash.trashCandidates(outcomes, slice: slice, isVideo: isVideo).map(\.source.lastPathComponent)
+    await Trash.trashCandidates(outcomes, slice: slice, mayLose: { _, _ in false }, isVideo: isVideo).map(\.source.lastPathComponent)
 }
 
 @Test(arguments: ["PNG", "JPEG", "HEIC", "WebP", "TIFF", "PDF", "MP4", "HEVC", "MOV"])
@@ -46,6 +46,8 @@ func extractingAudioKeepsVideoSources(slice: String) async {
     let outcomes: [Outcome] = [
         .skipped(source: url("b.png"), .already(.png)), .failed(source: url("c.heic"), reason: "disk full"),
         .failed(source: url("d.heic"), reason: "cancelled"), ok("multi.tiff", "multi.png", complete: false),
+        .stopped(source: url("doc.pdf"), outputs: [url("doc page 1.png")], reason: "disk full"),
+        .stopped(source: url("e.pdf"), outputs: [url("e page 1.png")], reason: "cancelled"),
     ]
     #expect(await names(outcomes, slice: "PNG").isEmpty)
 }
@@ -94,4 +96,27 @@ private actor Counter {
     #expect(await !Trash.hasVideo(voice))
     #expect(await Trash.hasVideo(audioMP4))
     #expect(await Trash.hasVideo(hidden))
+}
+
+// MARK: Losses the output can't show, on real files
+
+@Test func videosThatMayHaveLostSomethingAreKept() async throws {
+    let dir = try makeScratch()
+    defer { cleanUp(dir) }
+    let clip = try await AVFixture.write("clip.mov", in: dir)
+    let silent = try await AVFixture.write("silent.mov", in: dir, audio: false)
+    let pcm = try await AVFixture.write("pcm.mov", in: dir, pcm: true)
+    let hevcPCM = try await AVFixture.write("hevcpcm.mov", in: dir, video: .hevc, pcm: true)
+    let hlg = try await AVFixture.write("hlg.mov", in: dir, video: .hevc, hlg: true)
+    #expect(await Converter.probe(hlg).hdr)
+    func candidates(_ slice: String) async -> [String] {
+        let all = [clip, silent, pcm, hevcPCM, hlg].map { Outcome.converted(source: $0, outputs: [dir.appendingPathComponent("out")]) }
+        return await Trash.trashCandidates(all, slice: slice, isVideo: noVideo).map(\.source.lastPathComponent)
+    }
+    // The silent one may hold sound AVFoundation can't see; pcm.mov was re-encoded only for its audio; HDR became SDR.
+    #expect(await candidates("MP4") == ["clip.mov", "hevcpcm.mov"])
+    #expect(await candidates("HEVC") == ["clip.mov", "pcm.mov", "hlg.mov"])
+    #expect(await candidates("MOV") == ["clip.mov", "pcm.mov", "hevcpcm.mov", "hlg.mov"])
+    // A silent recording still converts as complete: keeping it is quiet.
+    guard case .converted(_, _, true) = await Converter.convertAV(silent, to: .mp4) else { Issue.record("silent clip not complete"); return }
 }

@@ -49,6 +49,11 @@ private func probe(video: Int = 1, _ audio: [(rate: Double, channels: UInt32)]) 
     #expect(!keepsTracks(probe([(96_000, 2)]), probe([stereo]), video: true))
     #expect(!keepsTracks(probe(video: 2, [stereo]), probe([stereo]), video: true))
     #expect(!keepsTracks(probe([stereo]), probe([]), video: true))
+    // A track whose format wouldn't load (NaN rate) is never proof that anything was kept, on either side.
+    let unknown = (rate: Double.nan, channels: UInt32(0))
+    #expect(!keepsTracks(probe([stereo, unknown]), probe([stereo, stereo]), video: true))
+    #expect(!keepsTracks(probe([stereo, unknown]), probe([stereo, unknown]), video: true))
+    #expect(!keepsTracks(probe([stereo, stereo]), probe([stereo, unknown]), video: true))
     // An audio target drops video by design.
     #expect(keepsTracks(probe([stereo]), probe(video: 0, [stereo]), video: false))
 }

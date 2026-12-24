@@ -18,7 +18,9 @@ private func f(_ name: String) -> URL { URL(fileURLWithPath: "/nonexistent/swive
 @MainActor private final class FakeDrag: NSObject, @MainActor NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingLocation: NSPoint
-    init(_ urls: [URL], at location: NSPoint = .zero) {
+    let draggingSourceOperationMask: NSDragOperation
+    init(_ urls: [URL], at location: NSPoint = .zero, mask: NSDragOperation = .copy) {
+        draggingSourceOperationMask = mask
         draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("swivel.tests.\(UUID().uuidString)"))
         draggingPasteboard.clearContents()
         draggingPasteboard.writeObjects(urls.map { $0 as NSURL })
@@ -27,7 +29,6 @@ private func f(_ name: String) -> URL { URL(fileURLWithPath: "/nonexistent/swive
     deinit { MainActor.assumeIsolated { draggingPasteboard.releaseGlobally() } }
 
     var draggingDestinationWindow: NSWindow? { nil }
-    var draggingSourceOperationMask: NSDragOperation { .copy }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }
@@ -129,4 +130,67 @@ private let user: [FileKind: [String]] = [.image: ["TIFF", "PNG"], .video: ["WAV
         let order = ["TIFF", "Text", "PNG"]
         #expect(dropped == order + order + order)
     }
+}
+
+// A held Control or Command narrows the source's mask; the drop must still land, and never as a move.
+@MainActor @Test(arguments: [
+    (.copy, .copy), (.link, .link), (.generic, .generic), ([.link, .generic, .move], .link),
+    (.every, .copy), (.move, []), ([], []),
+] as [(NSDragOperation, NSDragOperation)])
+func dropAcceptsEveryMaskButMove(mask: NSDragOperation, expected: NSDragOperation) {
+    withLayouts([:]) { d in
+        let view = WheelPanel(defaults: d) { _, _ in }.view
+        let drag = FakeDrag([f("a.jpg")], at: view.labelCenter(1), mask: mask)
+        #expect(view.draggingEntered(drag) == expected)
+        #expect(view.draggingUpdated(drag) == expected)
+        // The highlight promises a drop, so it follows the answer.
+        #expect(view.highlight == (expected == [] ? nil : 1))
+        // Off the slices nothing is accepted.
+        #expect(view.draggingUpdated(FakeDrag([f("a.jpg")], mask: mask)) == [])
+    }
+}
+
+// EG1: nothing convertible means a message and no slices. In a drag the disc stays to take the release, or Finder would move the file.
+@MainActor @Test func unconvertibleFilesGetAMessageInsteadOfAWheel() {
+    withLayouts([:]) { d in
+        var messages: [String] = [], drops = 0
+        let wheel = WheelPanel(defaults: d, onRefuse: { messages.append($0) }) { _, _ in drops += 1 }
+        defer { wheel.hide() }
+        let view = wheel.view
+        wheel.showForClick(at: .zero, urls: [f("a.docx")])
+        #expect(view.clickURLs == nil && view.window?.isVisible == false)
+
+        wheel.show(at: .zero)
+        #expect(view.window?.isVisible == true)
+        let drag = FakeDrag([f("a.zip")], at: view.labelCenter(0))
+        #expect(view.draggingEntered(drag) == [])
+        #expect(view.draggingUpdated(drag) == [])
+        #expect(!view.performDragOperation(drag))
+        #expect(view.draggingEntered(drag) == [])  // re-entry: no second message
+        #expect(view.highlight == nil && view.window?.isVisible == true && drops == 0)
+        #expect(view.refusal == "Swivel can't convert .zip files")
+        // Solid all over, so the release can't fall through; the slice layout is the reference elsewhere (HubTests).
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: rep)
+        #expect(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 6)!.alphaComponent > 0.5)
+        wheel.dragEnded()
+        #expect(view.window?.isVisible == false && view.refusal == nil)
+        #expect(messages == ["Swivel can't convert .docx files", "Swivel can't convert .zip files"])
+
+        // The next drag starts clean.
+        wheel.show(at: .zero)
+        let photo = FakeDrag([f("a.jpg")], at: view.labelCenter(0))
+        #expect(view.draggingEntered(photo) == .copy)
+        #expect(view.performDragOperation(photo))
+        #expect(drops == 1 && messages.count == 2)
+    }
+}
+
+@MainActor @Test func noticeShowsTheTextWithoutTakingFocusOrClicks() {
+    let notice = NoticePanel()
+    defer { notice.panel.orderOut(nil) }
+    notice.show("Skipped 1 of 1: no text found")
+    #expect(notice.label.stringValue == "Skipped 1 of 1: no text found")
+    #expect(notice.panel.isVisible && !notice.panel.canBecomeKey && notice.panel.ignoresMouseEvents)
+    #expect(notice.panel.frame.width > 100 && notice.panel.frame.height > 20)
 }

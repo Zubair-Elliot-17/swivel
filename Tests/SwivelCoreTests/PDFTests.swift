@@ -413,8 +413,8 @@ func lockedPDFIsSkipped(target: ImageFormat) async throws {
     #expect(await Converter.convert(source, to: .png) == .skipped(source: source, .unreadable))
 }
 
-// Page 2 is too wide for WebP; page 1 is already on disk and must be named for the log.
-@Test func failureAfterSomePagesNamesThemInTheDetail() async throws {
+// Page 2 is too wide for WebP; page 1 is already on disk, so the outcome carries it and the reason.
+@Test func failureAfterSomePagesKeepsThemAndSaysWhy() async throws {
     let dir = try makeScratch()
     defer { cleanUp(dir) }
     let url = dir.appendingPathComponent("doc.pdf")
@@ -427,9 +427,7 @@ func lockedPDFIsSkipped(target: ImageFormat) async throws {
     ctx.closePDF()
 
     let outcome = await Converter.convert(url, to: .webp)
-    guard case .failed(url, let reason, let detail) = outcome else { Issue.record("got \(outcome)"); return }
-    #expect(reason == "too large for WebP (max 16383 px)")
-    #expect(detail?.contains("doc page 1.webp") == true, "detail: \(detail ?? "nil")")
+    #expect(outcome == .stopped(source: url, outputs: [dir.appendingPathComponent("doc page 1.webp")], reason: "too large for WebP (max 16383 px)"))
     #expect(try files(in: dir) == ["doc.pdf", "doc page 1.webp"])
 }
 

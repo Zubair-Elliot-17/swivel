@@ -27,9 +27,11 @@ public enum ImageFormat: String, CaseIterable, Sendable {
 }
 
 /// Finder "Keep Both" naming: attempt 1 is `<stem><suffix>.<ext>`, attempt n is `<stem><suffix> n.<ext>`, next to the source.
+/// Only an extension macOS knows is dropped, so "Shot at 10.30.45" keeps its 45.
 public enum OutputName {
     public static func candidate(for source: URL, ext: String, attempt: Int, suffix: String = "") -> URL {
-        let stem = source.deletingPathExtension().lastPathComponent + suffix
+        let known = UTType(filenameExtension: source.pathExtension)?.isDynamic == false
+        let stem = (known ? source.deletingPathExtension() : source).lastPathComponent + suffix
         let name = attempt == 1 ? "\(stem).\(ext)" : "\(stem) \(attempt).\(ext)"
         return source.deletingLastPathComponent().appendingPathComponent(name)
     }
@@ -38,6 +40,7 @@ public enum OutputName {
 public enum SkipReason: Equatable, Sendable, CustomStringConvertible {
     case notImage
     case unreadable
+    case missing
     case already(ImageFormat)
     case alreadyPDF
     case locked
@@ -56,8 +59,9 @@ public enum SkipReason: Equatable, Sendable, CustomStringConvertible {
         switch self {
         case .notImage: "not an image"
         case .unreadable: "can't read"
-        case .already(let format): "already \(format.rawValue)"
-        case .alreadyPDF: "already PDF"
+        case .missing: "file not found"
+        case .already(let format): "already a \(format.rawValue), nothing to do"
+        case .alreadyPDF: "already a PDF, nothing to do"
         case .locked: "password protected"
         case .noText: "no text found"
         case .pageLimit: "page limit"
@@ -66,7 +70,8 @@ public enum SkipReason: Equatable, Sendable, CustomStringConvertible {
         case .drm: "DRM protected"
         case .noVideo: "no video"
         case .noAudio: "no audio"
-        case .alreadyAV(let target): "already \(target.rawValue)"
+        case .alreadyAV(.hevc): "already HEVC, nothing to do"
+        case .alreadyAV(let target): "already \(target == .mp4 || target == .m4a ? "an" : "a") \(target.rawValue), nothing to do"
         }
     }
 }

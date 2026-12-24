@@ -64,7 +64,7 @@ func translocationIsDetectedFromThePath(path: String, translocated: Bool) {
 
 @Test(arguments: TriggerKeys.allCases)
 func welcomeStepsNameTheTriggerKey(_ keys: TriggerKeys) {
-    #expect(WelcomeView.steps(keys) == ["Drag a file.", "While dragging, tap \(TriggerSetting.label(keys)).", "Drop it on a format."])
+    #expect(WelcomeView.steps(keys) == ["Drag a file from Finder.", "After the drag starts, tap \(TriggerSetting.label(keys)).", "Drop it on a format."])
 }
 
 // The window is built once, survives a close and closes on Esc; translocated, it leads with the move line.

@@ -12,17 +12,23 @@ enum AVFixture {
     static func write(
         _ name: String, in dir: URL, video: Video? = .h264, audio: Bool = true, size: CGSize = CGSize(width: 320, height: 240),
         seconds: Double = 2, audioSeconds: Double? = nil, frames: Int? = nil, transform: CGAffineTransform = .identity,
-        fileType: AVFileType = .mov, audioTracks: Int = 1, channels: Int = 1, pcm: Bool = false
+        fileType: AVFileType = .mov, audioTracks: Int = 1, channels: Int = 1, pcm: Bool = false, hlg: Bool = false
     ) async throws -> URL {
         let url = dir.appendingPathComponent(name)
         let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
         var lanes: [(input: AVAssetWriterInput, steps: [() -> Bool])] = []
 
         if let video {
-            let settings: [String: Any] = [
+            var settings: [String: Any] = [
                 AVVideoCodecKey: video == .h264 ? AVVideoCodecType.h264 : AVVideoCodecType.hevc,
                 AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
             ]
+            if hlg {
+                settings[AVVideoColorPropertiesKey] = [
+                    AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
+                    AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
+                ]
+            }
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             input.transform = transform
             let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [

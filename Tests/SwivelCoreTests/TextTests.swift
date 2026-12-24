@@ -4,7 +4,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-import SwivelCore
+@testable import SwivelCore
 
 // MARK: Fixtures
 
@@ -75,6 +75,35 @@ private func text(_ outcome: Outcome) throws -> String? {
     let source = try save(try textImage([""]), as: .png, to: dir.appendingPathComponent("blank.png"))
     #expect(await Converter.extractText(source) == .skipped(source: source, .noText))
     #expect(try files(in: dir) == ["blank.png"])
+}
+
+private func tiff(_ pages: [[String]], in dir: URL) throws -> URL {
+    let url = dir.appendingPathComponent("scan.tiff")
+    let dest = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.tiff.identifier as CFString, pages.count, nil))
+    for lines in pages { CGImageDestinationAddImage(dest, try textImage(lines), nil) }
+    #expect(CGImageDestinationFinalize(dest))
+    return url
+}
+
+@Test func everyTIFFFrameIsRead() async throws {
+    let dir = try makeScratch()
+    defer { cleanUp(dir) }
+    let source = try tiff([["SWIVEL 2026"], ["quick brown fox"]], in: dir)
+    let outcome = await Converter.extractText(source)
+    #expect(outcome == .converted(source: source, outputs: [dir.appendingPathComponent("scan.txt")], complete: true))
+    let pages = try #require(try text(outcome)).lowercased().components(separatedBy: "\n\n")
+    #expect(pages.count == 2 && pages.first?.contains("swivel") == true && pages.last?.contains("quick brown fox") == true, "\(pages)")
+}
+
+// Each frame is 1400 x 160 = 224,000 px.
+@Test(arguments: [(1, Converter.pixelBudget), (100, 224_000)])
+func textCutByACapIsPartial(maxPages: Int, maxPixels: Int) async throws {
+    let dir = try makeScratch()
+    defer { cleanUp(dir) }
+    let source = try tiff([["SWIVEL 2026"], ["quick brown fox"]], in: dir)
+    let outcome = await Converter.extractText(source, maxPages: maxPages, maxPixels: maxPixels)
+    #expect(outcome == .converted(source: source, outputs: [dir.appendingPathComponent("scan.txt")], complete: false))
+    #expect(try text(outcome)?.lowercased().contains("fox") == false)
 }
 
 // MARK: PDFs

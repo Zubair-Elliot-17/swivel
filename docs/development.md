@@ -22,7 +22,7 @@ scripts/bundle.sh && tccutil reset AppleEvents dev.zubair.swivel && open build/S
 
 Every bundle is signed with the hardened runtime and `assets/Swivel.entitlements` (only `com.apple.security.automation.apple-events`); without that entitlement the Finder tap fails silently with -1743. `scripts/check-app.sh sign|bundle <app>` holds the signature and bundle checks that `qa.sh` (rows M7-1, M7-2) and `release.sh` share.
 
-The version is `VERSION` in `scripts/bundle.sh`; the build number is `git rev-list --count HEAD`. Bump `VERSION` (and the checks in `check-app.sh` and `release.sh`) for the next release.
+The version is `VERSION` in `scripts/bundle.sh`; the build number is `git rev-list --count HEAD`. For the next release, change the version in `scripts/bundle.sh`, `scripts/check-app.sh`, `scripts/release.sh`, `scripts/release-test.sh`, the install steps in `README.md` and the Release section above.
 
 **Keep the signing key safe.** Users' grants are tied to the Swivel Dev certificate (its leaf hash is in the designated requirement). Export it from Keychain Access as a password-protected `.p12` and keep a copy off this Mac. If the key is lost, every user has to allow Finder access and re-enable Open at Login once after the next update.
 
