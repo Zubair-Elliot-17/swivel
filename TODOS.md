@@ -122,8 +122,11 @@ P3s from the M2 review (2026-10-25). None blocks M2.
 - **Photos and Mail drags are ignored**: they carry file promises, not files; accept `NSFilePromiseReceiver`.
 - **PNG output keeps EXIF orientation instead of baking it** (`Converter.swift` encode): some apps show it sideways.
 - **A truncated JPEG converts without a warning** (`Converter.swift` encode): check `CGImageSourceGetStatusAtIndex`.
-- **MP3 audio in an H.264 movie is re-encoded for MP4** (`AVConvert.swift` avDecision): MP4 can hold MP3, but only AAC is passed through.
+- **MP3 in MP4 and some AAC in M2TS give a silent output with no warning** (`AVConvert.swift` probe): AVFoundation reports no audio track, so it looks like a silent recording. Trash keeps the original (`mayLoseUnseen`); telling them apart needs our own container parser.
+- **H.264/HEVC movies with AC-3 or MP3 audio are re-encoded for MP4** (`AVConvert.swift` avDecision): MP4 can hold both, but only AAC is passed through. Trash keeps the original.
+- **HDR becomes SDR on the MP4 slice without a note** (`AVConvert.swift`): H.264 only; Trash keeps the original.
+- **A real image with a wrong known extension (a PNG named .txt) is refused** (`Geometry.swift` mayConvert): sniffing the content would read the file during the drag, which can download an iCloud file or stall on a network share.
 - **Aliases and symlinks aren't resolved** before converting.
 - **Most AVI files fail but still get a wheel** (`Geometry.swift` mayConvert): Motion JPEG ones give MOV, M4A and WAV; telling them apart needs a file read during the drag.
 - **A hung Finder blocks the menu for up to 5 s on a tap** (`FinderTap.swift` readSelection): the AppleScript runs on the main thread.
-- **Refusing a drag has no real-drag test** (`WheelPanel.swift` draggingEntered): hiding the wheel mid-drag is unit-tested with a fake drag only.
+- **Refusing a drag has no real-drag test** (`WheelPanel.swift` draggingEntered): the disc that takes the release is unit-tested with a fake drag only.

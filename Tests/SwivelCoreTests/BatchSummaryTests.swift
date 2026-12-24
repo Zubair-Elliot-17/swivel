@@ -30,8 +30,8 @@ private let pdfPages = [ok("doc.pdf", "doc page 1.png", "doc page 2.png", "doc p
     (withSkip, "Last: photo.jpg (2 of 3, 1 skipped: already a JPEG, nothing to do)"),
     (withFailure, "Failed: photo.heic: disk full (1 of 3 converted)"),
     (mixed, "Failed: photo.heic: read-only (1 of 3 converted, 1 skipped: not an image)"),
-    (allSkipped, "Skipped 3 of 3: already a PNG, nothing to do"),
-    (combinedPDF, "Last: b.pdf (2 of 4, 2 skipped: not an image)"),
+    (allSkipped, "Skipped 3 of 3"),
+    (combinedPDF, "Last: b.pdf (2 of 4, 2 skipped)"),
     (pdfPages, "Last: doc page 3.png (1 of 1)"),
     ([.skipped(source: url("s.pdf"), .locked)], "Skipped 1 of 1: password protected"),
     ([.skipped(source: url("s.pdf"), .alreadyPDF)], "Skipped 1 of 1: already a PDF, nothing to do"),
@@ -143,9 +143,9 @@ func progressLineIsClamped(fraction: Double, expected: String) {
     (withFailure, 0, "Failed: photo.heic: disk full (1 of 3 converted)"),
     (withFailure, 1, "Failed: photo.heic: disk full (1 of 3 converted) (1 not moved to Trash)"),
     (mixed, 3, "Failed: photo.heic: read-only (1 of 3 converted, 1 skipped: not an image) (3 not moved to Trash)"),
-    (allSkipped, 0, "Skipped 3 of 3: already a PNG, nothing to do"),
-    (allSkipped, 1, "Skipped 3 of 3: already a PNG, nothing to do (1 not moved to Trash)"),
-    (allSkipped, 3, "Skipped 3 of 3: already a PNG, nothing to do (3 not moved to Trash)"),
+    (allSkipped, 0, "Skipped 3 of 3"),
+    (allSkipped, 1, "Skipped 3 of 3 (1 not moved to Trash)"),
+    (allSkipped, 3, "Skipped 3 of 3 (3 not moved to Trash)"),
 ])
 func notTrashedSuffix(outcomes: [Outcome], notTrashed: Int, expected: String) {
     #expect(BatchSummary(outcomes, notTrashed: notTrashed).menuLine == expected)
@@ -232,4 +232,21 @@ func progressNeverOverwritesCancelling(cancelling: Bool, running: Bool, last: St
     let cancel = Outcome.failed(source: url("c.mov"), reason: "cancelled")
     #expect(BatchSummary([cancel]).menuLine == "Cancelled (0 of 1 converted)")
     #expect(BatchSummary([cancel, withFailure[1]]).menuLine == "Failed: photo.heic: disk full (0 of 2 converted)")
+}
+
+@Test func aSharedSkipReasonIsNamedOnce() {
+    let twins: [Outcome] = [.skipped(source: url("a.txt"), .notImage), .skipped(source: url("b.txt"), .notImage)]
+    #expect(BatchSummary(twins).menuLine == "Skipped 2 of 2: not an image")
+    #expect(BatchSummary(twins + [ok("a.png", "a.jpg")]).menuLine == "Last: a.jpg (1 of 3, 2 skipped: not an image)")
+}
+
+// Pages written before the stop can be revealed; an error says why, a cancel stays quiet.
+@Test func stoppedPartWay() {
+    let pages = [url("doc page 1.png"), url("doc page 2.png")]
+    let error = BatchSummary([.stopped(source: url("doc.pdf"), outputs: pages, reason: "disk full")])
+    #expect(error.menuLine == "Partial: doc.pdf: disk full (1 of 1 converted, 1 partial)")
+    #expect(error.needsAttention && error.outputs == pages && error.converted == 1)
+    let cancel = BatchSummary([.stopped(source: url("doc.pdf"), outputs: pages, reason: "cancelled")])
+    #expect(cancel.menuLine == "Cancelled (0 of 1 converted)")
+    #expect(!cancel.needsAttention && cancel.outputs == pages && cancel.failed == 1)
 }

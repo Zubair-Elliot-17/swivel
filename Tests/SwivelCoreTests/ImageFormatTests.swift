@@ -25,6 +25,9 @@ func fileExtensions(format: ImageFormat, ext: String) {
     ("/Users/me/a.b.png", 1, "/Users/me/a.b.jpg"),
     ("/Users/me/.hidden", 1, "/Users/me/.hidden.jpg"),
     ("/Users/me/README", 1, "/Users/me/README.jpg"),
+    ("/Users/me/Shot at 10.30.45", 1, "/Users/me/Shot at 10.30.45.jpg"),
+    ("/Users/me/Shot at 10.30.45", 2, "/Users/me/Shot at 10.30.45 2.jpg"),
+    ("/Users/me/Shot at 10.30.45 PM", 1, "/Users/me/Shot at 10.30.45 PM.jpg"),
     ("/Users/me/photo 2.png", 1, "/Users/me/photo 2.jpg"),
     ("/Users/me/photo 2.png", 2, "/Users/me/photo 2 2.jpg"),
     ("/Volumes/Card/DCIM/IMG_1.HEIC", 1, "/Volumes/Card/DCIM/IMG_1.jpg"),
@@ -60,7 +63,7 @@ func skipRules(type: UTType?, count: Int, target: ImageFormat, expected: SkipRea
 }
 
 @Test(arguments: [
-    (SkipReason.notImage, "not an image"), (.already(.png), "already a PNG, nothing to do"), (.already(.webp), "already a WebP, nothing to do"), (.unreadable, "can't read"),
+    (SkipReason.notImage, "not an image"), (.already(.png), "already a PNG, nothing to do"), (.already(.webp), "already a WebP, nothing to do"), (.unreadable, "can't read"), (.missing, "file not found"),
     (.alreadyPDF, "already a PDF, nothing to do"), (.alreadyAV(.m4a), "already an M4A, nothing to do"), (.alreadyAV(.mov), "already a MOV, nothing to do"), (.locked, "password protected"), (.noText, "no text found"), (.pageLimit, "page limit"),
 ])
 func skipReasonText(reason: SkipReason, text: String) {

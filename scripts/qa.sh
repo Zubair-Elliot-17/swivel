@@ -47,7 +47,7 @@ expect M3-1 "$(drop PDF m31/a.jpg m31/b.heic m31/c.jpg)" "Last: a.pdf (3 of 3)"
 
 # M3-2: 2 PNGs + a folder + a PDF -> one 2-page PDF, 2 skipped.
 mkdir -p m32/folder && sips -s format png a.jpg --out m32/s1.png >/dev/null && sips -s format png c.jpg --out m32/s2.png >/dev/null && cp one.pdf m32/
-expect M3-2 "$(drop PDF m32/s1.png m32/s2.png m32/folder m32/one.pdf)" "Last: s1.pdf (2 of 4, 2 skipped: not an image)"
+expect M3-2 "$(drop PDF m32/s1.png m32/s2.png m32/folder m32/one.pdf)" "Last: s1.pdf (2 of 4, 2 skipped)"
 [ "$(pages m32/s1.pdf)" = 2 ] && pass "M3-2 pages" || fail "M3-2 pages" "$(pages m32/s1.pdf)"
 
 # M3-3: a multi-page PDF on each image slice -> one file per page at 150 dpi (Letter = 1275 px wide).

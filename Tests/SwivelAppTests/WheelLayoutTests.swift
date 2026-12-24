@@ -150,7 +150,7 @@ func dropAcceptsEveryMaskButMove(mask: NSDragOperation, expected: NSDragOperatio
     }
 }
 
-// EG1: nothing convertible means a message and no wheel, for the tap and the drag.
+// EG1: nothing convertible means a message and no slices. In a drag the disc stays to take the release, or Finder would move the file.
 @MainActor @Test func unconvertibleFilesGetAMessageInsteadOfAWheel() {
     withLayouts([:]) { d in
         var messages: [String] = [], drops = 0
@@ -165,7 +165,16 @@ func dropAcceptsEveryMaskButMove(mask: NSDragOperation, expected: NSDragOperatio
         let drag = FakeDrag([f("a.zip")], at: view.labelCenter(0))
         #expect(view.draggingEntered(drag) == [])
         #expect(view.draggingUpdated(drag) == [])
-        #expect(view.highlight == nil && view.window?.isVisible == false)
+        #expect(!view.performDragOperation(drag))
+        #expect(view.draggingEntered(drag) == [])  // re-entry: no second message
+        #expect(view.highlight == nil && view.window?.isVisible == true && drops == 0)
+        #expect(view.refusal == "Swivel can't convert .zip files")
+        // Solid all over, so the release can't fall through; the slice layout is the reference elsewhere (HubTests).
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: rep)
+        #expect(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 6)!.alphaComponent > 0.5)
+        wheel.dragEnded()
+        #expect(view.window?.isVisible == false && view.refusal == nil)
         #expect(messages == ["Swivel can't convert .docx files", "Swivel can't convert .zip files"])
 
         // The next drag starts clean.

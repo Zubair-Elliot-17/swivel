@@ -46,15 +46,15 @@ private func expectAllCancelled(_ outcomes: [Outcome], _ urls: [URL], sourceLoca
     #expect(try files(in: dir) == ["doc.pdf", "multi.tiff"])
 }
 
-// Cancelled part-way, the pages already written stay and the source is partial, never complete.
-@Test func pdfCancelledMidwayIsPartial() async throws {
+// Cancelled part-way, the pages already written stay, but it reads as cancelled.
+@Test func pdfCancelledMidwayIsCancelled() async throws {
     let dir = try makeScratch()
     defer { cleanUp(dir) }
     let pdf = try writePDF(in: dir, pages: 100, size: CGSize(width: 600, height: 800))
     let task = Task { await Converter.convert(pdf, to: .png) }
     while try files(in: dir).count < 3 { try await Task.sleep(for: .milliseconds(1)) }
     task.cancel()
-    guard case .converted(_, let outputs, false) = await task.value else { Issue.record("not partial"); return }
+    guard case .stopped(_, let outputs, "cancelled") = await task.value else { Issue.record("not cancelled"); return }
     #expect(outputs.count >= 2 && outputs.count < 100)
     #expect(try files(in: dir).count == outputs.count + 1)
 }

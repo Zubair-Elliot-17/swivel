@@ -33,9 +33,9 @@ extension Converter {
                 outputs.append(try claim(data, source: source, ext: target.fileExtension, suffix: suffix))
             } catch {
                 guard !outputs.isEmpty else { return failed(source, error) }
-                // Pages already written stay on disk, so the source is partial, like one cut by a cap.
+                // Pages already written stay on disk, so they are reported with the reason.
                 convertLog.notice("\(source.lastPathComponent, privacy: .private): stopped at page \(i + 1) of \(count) (\(error.localizedDescription, privacy: .private))")
-                break
+                return .stopped(source: source, outputs: outputs, reason: menuReason(for: error))
             }
         }
         return .converted(source: source, outputs: outputs, complete: outputs.count == count)

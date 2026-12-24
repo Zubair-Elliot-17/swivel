@@ -10,6 +10,7 @@ extension Converter {
     /// within `maxPixels` rendered in all). At most `maxPages` pages or frames.
     public static func extractText(_ source: URL, maxPages: Int = 100, maxPixels: Int = pixelBudget) async -> Outcome {
         var pages: [String] = [], spent = 0
+        var stopped: String?  // why a later TIFF frame ended the read
         let total: Int  // pages or frames in the source
         do {
             if isPDF(source) {
@@ -57,8 +58,9 @@ extension Converter {
                         let orientation = (props?[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init) ?? .up
                         pages.append(try await recognize(image, orientation: orientation).trimmingCharacters(in: .whitespacesAndNewlines))
                     } catch where !pages.isEmpty {
-                        // The frames already read still make a text file, marked partial.
+                        // The frames already read still make a text file.
                         convertLog.notice("\(source.lastPathComponent, privacy: .private): stopped at frame \(i + 1) of \(total) (\(error.localizedDescription, privacy: .private))")
+                        stopped = menuReason(for: error)
                         break
                     }
                 }
@@ -66,7 +68,9 @@ extension Converter {
             try Task.checkCancellation()
             let text = pages.filter { !$0.isEmpty }.joined(separator: "\n\n")
             guard hasText(text) else { return .skipped(source: source, .noText) }
-            return .converted(source: source, outputs: [try claim(Data(text.utf8), source: source, ext: "txt")], complete: pages.count == total)
+            let output = try claim(Data(text.utf8), source: source, ext: "txt")
+            if let stopped { return .stopped(source: source, outputs: [output], reason: stopped) }
+            return .converted(source: source, outputs: [output], complete: pages.count == total)
         } catch {
             return failed(source, error)
         }

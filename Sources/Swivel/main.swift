@@ -234,6 +234,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .converted(let source, let outputs, _):
             let names = outputs.map(\.lastPathComponent).joined(separator: ", ")
             log.notice("converted \(source.lastPathComponent, privacy: .private) -> \(names, privacy: .private)")
+        case .stopped(let source, let outputs, let reason):
+            log.notice("stopped \(source.lastPathComponent, privacy: .private) after \(outputs.count) files: \(reason, privacy: .private)")
         case .skipped(let source, let reason):
             let file = source.lastPathComponent
             log.notice("skipped \(file, privacy: .private): \(reason.description, privacy: .public)")

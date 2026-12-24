@@ -413,8 +413,8 @@ func lockedPDFIsSkipped(target: ImageFormat) async throws {
     #expect(await Converter.convert(source, to: .png) == .skipped(source: source, .unreadable))
 }
 
-// Page 2 is too wide for WebP; page 1 is already on disk, so the source is partial and Reveal can find it.
-@Test func failureAfterSomePagesIsPartial() async throws {
+// Page 2 is too wide for WebP; page 1 is already on disk, so the outcome carries it and the reason.
+@Test func failureAfterSomePagesKeepsThemAndSaysWhy() async throws {
     let dir = try makeScratch()
     defer { cleanUp(dir) }
     let url = dir.appendingPathComponent("doc.pdf")
@@ -427,7 +427,7 @@ func lockedPDFIsSkipped(target: ImageFormat) async throws {
     ctx.closePDF()
 
     let outcome = await Converter.convert(url, to: .webp)
-    #expect(outcome == .converted(source: url, outputs: [dir.appendingPathComponent("doc page 1.webp")], complete: false))
+    #expect(outcome == .stopped(source: url, outputs: [dir.appendingPathComponent("doc page 1.webp")], reason: "too large for WebP (max 16383 px)"))
     #expect(try files(in: dir) == ["doc.pdf", "doc page 1.webp"])
 }
 

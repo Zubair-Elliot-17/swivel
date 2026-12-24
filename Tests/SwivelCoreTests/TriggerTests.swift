@@ -130,13 +130,14 @@ func tapStatusFromPermission(_ code: Int32, _ line: String) {
     #expect(TapStatus(permission: code).menuLine == line)
 }
 
-// A menu open re-checks the permission; a grant must not hide why the last tap did nothing.
+// A menu open re-checks the permission; a grant must not hide why the last tap did nothing, but clears a failed check.
 @Test(arguments: [
-    (TapStatus.needsAccess, Int32(0), TapStatus.ready), (.denied, 0, .ready), (.ready, -1743, .denied), (.ready, -1744, .needsAccess),
-    (.nothingSelected, 0, .nothingSelected), (.noAnswer, 0, .noAnswer), (.nothingSelected, -1743, .denied), (.noAnswer, -1744, .needsAccess),
+    (TapStatus.needsAccess, false, Int32(0), TapStatus.ready), (.denied, true, 0, .ready), (.ready, true, -1743, .denied),
+    (.nothingSelected, true, 0, .nothingSelected), (.noAnswer, true, 0, .noAnswer), (.noAnswer, false, 0, .ready),
+    (.nothingSelected, true, -1743, .denied), (.noAnswer, true, -1744, .needsAccess), (.ready, false, -600, .noAnswer),
 ])
-func refreshKeepsTheLastTapsResult(_ old: TapStatus, _ code: Int32, _ new: TapStatus) {
-    #expect(old.refreshed(permission: code) == new)
+func refreshKeepsOnlyATapsResult(_ old: TapStatus, _ fromTap: Bool, _ code: Int32, _ new: TapStatus) {
+    #expect(old.refreshed(permission: code, fromTap: fromTap) == new)
 }
 
 @Test func nothingSelectedLine() {

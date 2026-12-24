@@ -34,6 +34,8 @@ public struct AVProbe: Sendable {
     /// Raw seconds of the first video track's time range; a GIF covers only that span.
     public var videoStart = Double.nan, videoDuration = Double.nan
     public var hasVideo = false, hasAudio = false
+    /// HLG or PQ video, which an H.264 encode flattens to SDR.
+    public var hdr = false
     public var videoCodec: FourCharCode?, audioCodec: FourCharCode?
     /// Natural size after the preferred transform, so a side can be negative.
     public var videoSize = CGSize.zero
@@ -109,6 +111,15 @@ func wavFormat(rate: Double, channels: UInt32) -> (rate: Double, channels: Int) 
 /// RIFF sizes are 32-bit, so 16-bit PCM at or over 4 GiB can't be written; computed in Double.
 func wavTooLarge(duration: Double, rate: Double, channels: Int) -> Bool {
     duration * rate * Double(channels) * 2 >= 4 * 1024 * 1024 * 1024
+}
+
+/// Pure: a video conversion may have lost something the output can't show, so Trash keeps the original.
+/// No audio track can mean one AVFoundation doesn't see (MP3 in MP4, AAC in M2TS), as well as a silent recording.
+func mayLoseUnseen(_ p: AVProbe, _ t: AVTarget) -> Bool {
+    guard p.opened, p.hasAudio else { return true }
+    guard avDecision(p, t) == .encode else { return false }
+    // Same video codec, re-encoded only for its audio; or HDR flattened to SDR.
+    return t == .mp4 ? p.videoCodec == fourCC("avc1") || p.hdr : t == .hevc && p.videoCodec == fourCC("hvc1")
 }
 
 /// Pure: `out` kept every audio track with its channels and rate and, when `video`, every video track.
@@ -277,6 +288,9 @@ extension Converter {
                 p.videoSize = size.applying(transform)
                 (p.videoStart, p.videoDuration) = (range.start.seconds, range.duration.seconds)
                 p.videoCodec = formats.first.map(CMFormatDescriptionGetMediaSubType)
+                let transfer = formats.first.flatMap { CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_TransferFunction) } as? String
+                p.hdr = [kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG, kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ]
+                    .contains { $0 as String == transfer }
             }
             for audio in try await asset.loadTracks(withMediaType: .audio) {
                 // Only the first track must load; a later one that doesn't is recorded as unknown.

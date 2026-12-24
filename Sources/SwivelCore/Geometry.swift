@@ -46,7 +46,8 @@ public enum Geometry {
     /// What to tell the user instead of opening a wheel, or nil when at least one file may convert.
     public static func refusal(for urls: [URL]) -> String? {
         guard let first = urls.first, !urls.contains(where: mayConvert) else { return nil }
-        return first.hasDirectoryPath ? "Swivel can't convert folders" : "Swivel can't convert .\(menuName(first.pathExtension.lowercased())) files"
+        let package = UTType(tag: first.pathExtension, tagClass: .filenameExtension, conformingTo: .package)?.isDynamic == false
+        return first.hasDirectoryPath && !package ? "Swivel can't convert folders" : "Swivel can't convert .\(menuName(first.pathExtension.lowercased())) files"
     }
 
     /// The kind of a drop: that of the first file that may convert, from its extension only (no file reads on the drag path).

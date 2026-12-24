@@ -86,6 +86,12 @@ func knownUnconvertibleFilesAreRefused(name: String) {
     #expect(Geometry.refusal(for: [folder, f("a.txt")]) == "Swivel can't convert folders")
 }
 
+@Test(arguments: ["Notes.pages", "Swivel.app", "memo.rtfd"])
+func packagesAreNamedByExtension(name: String) {
+    let package = URL(fileURLWithPath: "/nonexistent/swivel/\(name)", isDirectory: true)
+    #expect(Geometry.refusal(for: [package]) == "Swivel can't convert .\((name as NSString).pathExtension) files")
+}
+
 // Opus and Vorbis .ogg files and Motion JPEG .avi files do convert, so those containers keep their wheel.
 @Test(arguments: ["IMG_0001", "x.unknownext", "doc.pdf", "a.png", "a.JPG", "a.heic", "a.webp", "a.cr2", "a.dng", "a.psd", "a.avif", "a.gif",
                   "a.tif", "clip.mov", "clip.mp4", "clip.m4v", "clip.avi", "clip.mts", "a.mp3", "a.opus", "a.ogg", "a.flac", "a.wav", "a.aiff"])

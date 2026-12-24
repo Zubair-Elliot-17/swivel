@@ -81,10 +81,10 @@ public enum TapStatus: Equatable, Sendable {
         }
     }
 
-    /// After a permission re-check: a grant alone doesn't clear what the last tap reported.
-    public func refreshed(permission: Int32) -> TapStatus {
+    /// After a permission re-check: a grant doesn't clear what a tap reported, only what an earlier check did.
+    public func refreshed(permission: Int32, fromTap: Bool) -> TapStatus {
         let new = TapStatus(permission: permission)
-        return new == .ready && (self == .nothingSelected || self == .noAnswer) ? self : new
+        return new == .ready && fromTap && (self == .nothingSelected || self == .noAnswer) ? self : new
     }
 
     public var menuLine: String {

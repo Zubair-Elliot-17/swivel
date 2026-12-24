@@ -16,6 +16,7 @@ final class FinderTap {
     var onTap: (NSPoint, [URL]) -> Void = { _, _ in }
     var onStatus: (TapStatus) -> Void = { _ in }
     private(set) var status = TapStatus.needsAccess
+    private var fromTap = false  // `status` came from a tap, not from a permission check
     private var detector = TapDetector()
     private let defaults: UserDefaults
     private var checking = false
@@ -42,7 +43,8 @@ final class FinderTap {
     func refresh() {
         Task {
             let code = await Self.permission(ask: false)
-            setStatus(status.refreshed(permission: code))
+            let new = status.refreshed(permission: code, fromTap: fromTap)
+            setStatus(new, fromTap: fromTap && new == status)
         }
     }
 
@@ -51,7 +53,7 @@ final class FinderTap {
         Task {
             let code = await Self.permission(ask: true)
             tapLog.notice("enable: AE permission \(code)")
-            setStatus(TapStatus(permission: code))
+            setStatus(TapStatus(permission: code), fromTap: false)
             if status == .denied { NSWorkspace.shared.open(automationPane) }
         }
     }
@@ -119,8 +121,9 @@ final class FinderTap {
         return (1...result.numberOfItems).compactMap { result.atIndex($0)?.stringValue }.map { URL(fileURLWithPath: $0) }
     }
 
-    private func setStatus(_ new: TapStatus) {
+    private func setStatus(_ new: TapStatus, fromTap: Bool = true) {
         status = new
+        self.fromTap = fromTap
         onStatus(new)
     }
 
