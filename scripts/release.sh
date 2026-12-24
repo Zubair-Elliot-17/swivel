@@ -1,9 +1,9 @@
 #!/bin/bash
-# Builds build/Swivel-1.0.0.zip from the exact bundle qa.sh tested, checks it by reading the zip back,
-# prints its SHA-256 and tags v1.0.0 (on main only). Never pushes. See docs/development.md.
+# Builds build/Swivel-1.0.1.zip from the exact bundle qa.sh tested, checks it by reading the zip back,
+# prints its SHA-256 and tags v1.0.1 (on main only). Never pushes. See docs/development.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=1.0.0 TAG=v1.0.0
+VERSION=1.0.1 TAG=v1.0.1
 NAME=Swivel-$VERSION OUT=build/Swivel-$VERSION APP=build/Swivel.app
 WEBP=.build/checkouts/libwebp-Xcode/libwebp
 die() { echo "release: $1" >&2; exit 1; }
