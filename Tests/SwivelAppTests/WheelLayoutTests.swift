@@ -18,7 +18,9 @@ private func f(_ name: String) -> URL { URL(fileURLWithPath: "/nonexistent/swive
 @MainActor private final class FakeDrag: NSObject, @MainActor NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingLocation: NSPoint
-    init(_ urls: [URL], at location: NSPoint = .zero) {
+    let draggingSourceOperationMask: NSDragOperation
+    init(_ urls: [URL], at location: NSPoint = .zero, mask: NSDragOperation = .copy) {
+        draggingSourceOperationMask = mask
         draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("swivel.tests.\(UUID().uuidString)"))
         draggingPasteboard.clearContents()
         draggingPasteboard.writeObjects(urls.map { $0 as NSURL })
@@ -27,7 +29,6 @@ private func f(_ name: String) -> URL { URL(fileURLWithPath: "/nonexistent/swive
     deinit { MainActor.assumeIsolated { draggingPasteboard.releaseGlobally() } }
 
     var draggingDestinationWindow: NSWindow? { nil }
-    var draggingSourceOperationMask: NSDragOperation { .copy }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }
@@ -128,5 +129,23 @@ private let user: [FileKind: [String]] = [.image: ["TIFF", "PNG"], .video: ["WAV
         }
         let order = ["TIFF", "Text", "PNG"]
         #expect(dropped == order + order + order)
+    }
+}
+
+// A held Control or Command narrows the source's mask; the drop must still land, and never as a move.
+@MainActor @Test(arguments: [
+    (.copy, .copy), (.link, .link), (.generic, .generic), ([.link, .generic, .move], .link),
+    (.every, .copy), (.move, []), ([], []),
+] as [(NSDragOperation, NSDragOperation)])
+func dropAcceptsEveryMaskButMove(mask: NSDragOperation, expected: NSDragOperation) {
+    withLayouts([:]) { d in
+        let view = WheelPanel(defaults: d) { _, _ in }.view
+        let drag = FakeDrag([f("a.jpg")], at: view.labelCenter(1), mask: mask)
+        #expect(view.draggingEntered(drag) == expected)
+        #expect(view.draggingUpdated(drag) == expected)
+        // The highlight promises a drop, so it follows the answer.
+        #expect(view.highlight == (expected == [] ? nil : 1))
+        // Off the slices nothing is accepted.
+        #expect(view.draggingUpdated(FakeDrag([f("a.jpg")], mask: mask)) == [])
     }
 }

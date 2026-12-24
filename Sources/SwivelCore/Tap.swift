@@ -34,7 +34,7 @@ public struct TapDetector {
 
 /// Decides whether a Tap was a deliberate bare tap and not part of typing, a click or a drag.
 public enum TapRule {
-    public static let maxHeld = 0.7
+    public static let maxHeld = 1.0
     public static let quietBeforeKey = 0.5
 
     /// nil when the tap counts; otherwise the first failing rule, for the log.
@@ -69,15 +69,22 @@ public enum TapRule {
 
 /// Finder Automation state behind the "Tap:" menu line.
 public enum TapStatus: Equatable, Sendable {
-    case ready, needsAccess, denied, nothingSelected
+    case ready, needsAccess, denied, nothingSelected, noAnswer
 
-    /// From an AEDeterminePermissionToAutomateTarget result: noErr, -1743 denied, else not yet allowed.
+    /// From an AEDeterminePermissionToAutomateTarget result: noErr, -1743 denied, -1744 not asked yet, else Finder failed.
     public init(permission: Int32) {
         switch permission {
         case 0: self = .ready
         case -1743: self = .denied
-        default: self = .needsAccess
+        case -1744: self = .needsAccess
+        default: self = .noAnswer
         }
+    }
+
+    /// After a permission re-check: a grant alone doesn't clear what the last tap reported.
+    public func refreshed(permission: Int32) -> TapStatus {
+        let new = TapStatus(permission: permission)
+        return new == .ready && (self == .nothingSelected || self == .noAnswer) ? self : new
     }
 
     public var menuLine: String {
@@ -86,6 +93,7 @@ public enum TapStatus: Equatable, Sendable {
         case .needsAccess: "Tap: allow Finder access"
         case .denied: "Tap: denied, see System Settings > Automation"
         case .nothingSelected: "Tap: nothing selected"
+        case .noAnswer: "Tap: Finder didn't answer, tap again"
         }
     }
 }

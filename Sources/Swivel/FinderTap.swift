@@ -21,7 +21,7 @@ final class FinderTap {
     private var checking = false
     // Runs on main: a hung Finder must fail fast (-1712) instead of the 2-minute default AE timeout.
     private lazy var script = NSAppleScript(source: """
-        with timeout of 2 seconds
+        with timeout of 5 seconds
             tell application "Finder" to set s to selection as alias list
         end timeout
         set out to {}
@@ -38,10 +38,11 @@ final class FinderTap {
         }
     }
 
-    /// Non-prompting check for the launch-time menu line.
+    /// Check for the menu line at launch and on every menu open; never prompts and runs off the main thread.
     func refresh() {
         Task {
-            setStatus(TapStatus(permission: await Self.permission(ask: false)))
+            let code = await Self.permission(ask: false)
+            setStatus(status.refreshed(permission: code))
         }
     }
 
@@ -49,7 +50,7 @@ final class FinderTap {
     func enable() {
         Task {
             let code = await Self.permission(ask: true)
-            tapLog.info("enable: AE permission \(code)")
+            tapLog.notice("enable: AE permission \(code)")
             setStatus(TapStatus(permission: code))
             if status == .denied { NSWorkspace.shared.open(automationPane) }
         }
@@ -69,29 +70,30 @@ final class FinderTap {
             sinceRightDown: since(.rightMouseDown), sinceScroll: since(.scrollWheel),
             buttonsDown: NSEvent.pressedMouseButtons, dragLive: isDragLive(),
             finderFrontmost: Self.finderFrontmost) {
-            tapLog.info("tap rejected: \(rule, privacy: .public) (held \(tap.held, format: .fixed(precision: 3)) s)")
+            tapLog.notice("tap rejected: \(rule, privacy: .public) (held \(tap.held, format: .fixed(precision: 3)) s)")
             return
         }
-        guard !checking else { return tapLog.info("tap ignored: check in flight") }
+        guard !checking else { return tapLog.notice("tap ignored: check in flight") }
         checking = true
         let point = NSEvent.mouseLocation, tapTime = event.timestamp
         Task {
             defer { checking = false }
             let code = await Self.permission(ask: false)
             guard code == noErr else {
-                tapLog.info("tap: AE permission \(code)")
+                tapLog.notice("tap: AE permission \(code)")
                 return setStatus(TapStatus(permission: code))
             }
             guard let urls = readSelection() else { return }
             setStatus(urls.isEmpty ? .nothingSelected : .ready)
             guard !urls.isEmpty else { return }
-            // The check and read can take ~2 s cold; drop the wheel if the user moved on meanwhile.
+            // The check and read can take seconds; drop the wheel if the user moved on meanwhile.
             if let rule = TapRule.lateRejection(
                 elapsed: ProcessInfo.processInfo.systemUptime - tapTime, sinceKeyDown: since(.keyDown),
                 sinceLeftDown: since(.leftMouseDown), sinceRightDown: since(.rightMouseDown),
                 buttonsDown: NSEvent.pressedMouseButtons, finderFrontmost: Self.finderFrontmost) {
-                return tapLog.info("tap dropped: \(rule, privacy: .public) after read")
+                return tapLog.notice("tap dropped: \(rule, privacy: .public) after read")
             }
+            tapLog.notice("tap: wheel for \(urls.count) files")
             onTap(point, urls)
         }
     }
@@ -110,7 +112,7 @@ final class FinderTap {
         guard let result = script?.executeAndReturnError(&error) else {
             let code = error?[NSAppleScript.errorNumber] as? Int ?? 0
             tapLog.error("Finder selection failed: \(code) \(error?[NSAppleScript.errorMessage] as? String ?? "", privacy: .private)")
-            if code == -1743 || code == -1744 { setStatus(TapStatus(permission: Int32(code))) }
+            setStatus(code == 0 ? .noAnswer : TapStatus(permission: Int32(clamping: code)))  // 0: no error number given
             return nil
         }
         guard result.numberOfItems > 0 else { return [] }

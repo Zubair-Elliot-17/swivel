@@ -110,7 +110,7 @@ final class WheelPanel {
     }
 }
 
-/// Drop target that maps the drag location to a slice and accepts a copy only on a slice (D4).
+/// Drop target that maps the drag location to a slice and accepts a drop only on a slice (D4).
 /// With `clickURLs` set it is a click target instead: hover highlights, a click converts or dismisses.
 final class WheelView: NSView {
     var onDrop: ((String, [URL]) -> Void)?
@@ -208,8 +208,14 @@ final class WheelView: NSView {
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard clickURLs == nil else { return [] }
+        // A held Control or Command narrows the mask to link or generic; .move is never accepted (the source would delete the file).
+        let mask = sender.draggingSourceOperationMask
+        guard let operation = [NSDragOperation.copy, .link, .generic].first(where: mask.contains) else {
+            highlight = nil
+            return []
+        }
         highlight = slice(for: sender)
-        return highlight != nil && sender.draggingSourceOperationMask.contains(.copy) ? .copy : []
+        return highlight == nil ? [] : operation
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -218,7 +224,10 @@ final class WheelView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let urls = fileURLs(sender)
-        guard let index = slice(for: sender), !urls.isEmpty else { return false }
+        guard let index = slice(for: sender), !urls.isEmpty else {
+            log.notice("drop refused: \(urls.count) urls, off a slice or empty")
+            return false
+        }
         onDrop?(slices[index], urls)
         return true
     }

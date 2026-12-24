@@ -82,8 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         finderTap.onStatus = { [tapLine, enableTapItem, welcome] status in
             tapLine.title = status.menuLine
             welcome.model.tapLine = status.menuLine
-            // nothingSelected means access is granted, so there is nothing to enable.
-            enableTapItem.isEnabled = status == .needsAccess || status == .denied
+            // ready and nothingSelected mean access is granted, so there is nothing to enable.
+            enableTapItem.isEnabled = status != .ready && status != .nothingSelected
         }
         finderTap.refresh()
         self.finderTap = finderTap
@@ -121,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         loginItem.refresh()  // the user can change it in System Settings at any time
+        finderTap?.refresh()
     }
 
     @objc private func openWelcome() {
@@ -143,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func drop(_ slice: String, _ urls: [URL]) {
         let paths = urls.map(\.path)
-        log.info("drop slice=\(slice, privacy: .public) urls=\(paths.joined(separator: ", "), privacy: .private)")
+        log.notice("drop slice=\(slice, privacy: .public) urls=\(paths.joined(separator: ", "), privacy: .private)")
         let id = UUID()
         let job: @Sendable () async -> [Outcome]
         switch (ImageFormat(rawValue: slice), AVTarget(rawValue: slice), slice) {
@@ -167,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case (nil, nil, "PDF"): job = { await Converter.makePDF(urls) }
         case (nil, nil, "Text"): job = { await Converter.textBatch(urls) }
         default:
-            log.info("drop on unknown slice \(slice, privacy: .public)")
+            log.notice("drop on unknown slice \(slice, privacy: .public)")
             return
         }
         let trash = TrashSetting.read(defaults)  // once per drop, like quality
@@ -216,12 +217,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch outcome {
         case .converted(let source, let outputs, _):
             let names = outputs.map(\.lastPathComponent).joined(separator: ", ")
-            log.info("converted \(source.lastPathComponent, privacy: .private) -> \(names, privacy: .private)")
+            log.notice("converted \(source.lastPathComponent, privacy: .private) -> \(names, privacy: .private)")
         case .skipped(let source, let reason):
             let file = source.lastPathComponent
-            log.info("skipped \(file, privacy: .private): \(reason.description, privacy: .public)")
+            log.notice("skipped \(file, privacy: .private): \(reason.description, privacy: .public)")
         case .failed(let source, let reason, let detail):
-            log.info("failed \(source.lastPathComponent, privacy: .private): \(detail ?? reason, privacy: .private)")
+            log.notice("failed \(source.lastPathComponent, privacy: .private): \(detail ?? reason, privacy: .private)")
         }
     }
 

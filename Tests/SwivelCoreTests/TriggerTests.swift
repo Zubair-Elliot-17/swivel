@@ -94,8 +94,8 @@ struct RuleInput: Sendable {
 
 let ruleCases: [(String, RuleInput, String?)] = [
     ("all pass", RuleInput(), nil),
-    ("held 0.7", RuleInput(held: 0.7), nil),
-    ("held 0.701", RuleInput(held: 0.701), "held too long"),
+    ("held 1.0", RuleInput(held: 1.0), nil),
+    ("held 1.001", RuleInput(held: 1.001), "held too long"),
     ("key just inside", RuleInput(sinceKeyDown: 0.751), nil),
     ("key at held + 0.5", RuleInput(sinceKeyDown: 0.75), "key typed"),
     ("left down just before press", RuleInput(sinceLeftDown: 0.251), nil),
@@ -123,10 +123,20 @@ func tapRuleNamesTheFailingRule(_ name: String, _ i: RuleInput, _ expected: Stri
     (Int32(0), "Tap: ready"),
     (-1744, "Tap: allow Finder access"),
     (-1743, "Tap: denied, see System Settings > Automation"),
-    (-600, "Tap: allow Finder access"),
+    (-600, "Tap: Finder didn't answer, tap again"),
+    (-1712, "Tap: Finder didn't answer, tap again"),
 ])
 func tapStatusFromPermission(_ code: Int32, _ line: String) {
     #expect(TapStatus(permission: code).menuLine == line)
+}
+
+// A menu open re-checks the permission; a grant must not hide why the last tap did nothing.
+@Test(arguments: [
+    (TapStatus.needsAccess, Int32(0), TapStatus.ready), (.denied, 0, .ready), (.ready, -1743, .denied), (.ready, -1744, .needsAccess),
+    (.nothingSelected, 0, .nothingSelected), (.noAnswer, 0, .noAnswer), (.nothingSelected, -1743, .denied), (.noAnswer, -1744, .needsAccess),
+])
+func refreshKeepsTheLastTapsResult(_ old: TapStatus, _ code: Int32, _ new: TapStatus) {
+    #expect(old.refreshed(permission: code) == new)
 }
 
 @Test func nothingSelectedLine() {
