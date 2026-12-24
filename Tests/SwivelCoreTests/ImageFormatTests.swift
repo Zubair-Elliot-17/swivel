@@ -60,8 +60,8 @@ func skipRules(type: UTType?, count: Int, target: ImageFormat, expected: SkipRea
 }
 
 @Test(arguments: [
-    (SkipReason.notImage, "not an image"), (.already(.png), "already PNG"), (.already(.webp), "already WebP"), (.unreadable, "can't read"),
-    (.alreadyPDF, "already PDF"), (.locked, "password protected"), (.noText, "no text found"), (.pageLimit, "page limit"),
+    (SkipReason.notImage, "not an image"), (.already(.png), "already a PNG, nothing to do"), (.already(.webp), "already a WebP, nothing to do"), (.unreadable, "can't read"),
+    (.alreadyPDF, "already a PDF, nothing to do"), (.alreadyAV(.m4a), "already an M4A, nothing to do"), (.alreadyAV(.mov), "already a MOV, nothing to do"), (.locked, "password protected"), (.noText, "no text found"), (.pageLimit, "page limit"),
 ])
 func skipReasonText(reason: SkipReason, text: String) {
     #expect(reason.description == text)

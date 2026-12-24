@@ -47,7 +47,7 @@ expect M3-1 "$(drop PDF m31/a.jpg m31/b.heic m31/c.jpg)" "Last: a.pdf (3 of 3)"
 
 # M3-2: 2 PNGs + a folder + a PDF -> one 2-page PDF, 2 skipped.
 mkdir -p m32/folder && sips -s format png a.jpg --out m32/s1.png >/dev/null && sips -s format png c.jpg --out m32/s2.png >/dev/null && cp one.pdf m32/
-expect M3-2 "$(drop PDF m32/s1.png m32/s2.png m32/folder m32/one.pdf)" "Last: s1.pdf (2 of 4, 2 skipped)"
+expect M3-2 "$(drop PDF m32/s1.png m32/s2.png m32/folder m32/one.pdf)" "Last: s1.pdf (2 of 4, 2 skipped: not an image)"
 [ "$(pages m32/s1.pdf)" = 2 ] && pass "M3-2 pages" || fail "M3-2 pages" "$(pages m32/s1.pdf)"
 
 # M3-3: a multi-page PDF on each image slice -> one file per page at 150 dpi (Letter = 1275 px wide).
@@ -91,7 +91,7 @@ expect M3-8 "$(drop Text m38/photo.heic)" "Skipped 1 of 1: no text found"
 
 # M2b row 7 (drop half; the Finder tap itself stays manual): image + folder on PNG.
 mkdir -p r7/folder && cp a.jpg r7/
-expect "M2b-7" "$(drop PNG r7/a.jpg r7/folder)" "Last: a.png (1 of 2, 1 skipped)"
+expect "M2b-7" "$(drop PNG r7/a.jpg r7/folder)" "Last: a.png (1 of 2, 1 skipped: not an image)"
 
 # M4 fixtures: AVAssetWriter clips (scripts/avq.swift), say + afconvert audio, a junk .mp4.
 swiftc -O "$ROOT/scripts/avq.swift" -o avq || { echo "FAIL setup: avq did not compile"; exit 1; }
@@ -115,7 +115,7 @@ expect "M4-2 codec" "$(codec m42/clip.mp4)" hvc1
 # M4-3: an MP4 on MOV, then on MP4.
 fresh m43 m41/clip.mp4
 expect "M4-3 MOV" "$(drop MOV m43/clip.mp4)" "Last: clip.mov (1 of 1)"
-expect "M4-3 MP4" "$(drop MP4 m43/clip.mp4)" "Skipped 1 of 1: already MP4"
+expect "M4-3 MP4" "$(drop MP4 m43/clip.mp4)" "Skipped 1 of 1: already an MP4, nothing to do"
 
 # M4-4: GIFs at 10 fps, 320 px (no upscale), rotated clip upright.
 fresh m44 clip.mov rot.mov
@@ -162,7 +162,7 @@ expect "M4-7 nothing written" "$(ls -A m47 | sort | tr '\n' ' ')" "$want"
 
 # M4-8: a video plus an image on MP4.
 fresh m48 clip.mov a.jpg
-expect M4-8 "$(drop MP4 m48/clip.mov m48/a.jpg)" "Last: clip.mp4 (1 of 2, 1 skipped)"
+expect M4-8 "$(drop MP4 m48/clip.mov m48/a.jpg)" "Last: clip.mp4 (1 of 2, 1 skipped: no video)"
 
 # M4-9: the same drop twice keeps both; no temp file anywhere.
 fresh m49 clip.mov
@@ -263,14 +263,14 @@ for f in shot.png clip.mov voice.mp4; do kept "M6-3 $f" "$MNT/m63/$f"; done
 
 # M6-4: a combined PDF trashes its images; the skipped folder stays.
 mkdir -p "$MNT/m64/folder" && cp a.jpg "$MNT/m64/p64.jpg" && cp b.heic "$MNT/m64/q64.heic"
-expect M6-4 "$(tdrop PDF "$MNT/m64/p64.jpg" "$MNT/m64/q64.heic" "$MNT/m64/folder")" "Last: p64.pdf (2 of 3, 1 skipped)"
+expect M6-4 "$(tdrop PDF "$MNT/m64/p64.jpg" "$MNT/m64/q64.heic" "$MNT/m64/folder")" "Last: p64.pdf (2 of 3, 1 skipped: not an image)"
 trashed "M6-4 p64.jpg" "$MNT/m64/p64.jpg"; trashed "M6-4 q64.heic" "$MNT/m64/q64.heic"; kept "M6-4 folder" "$MNT/m64/folder"
 
 # M6-5: a partial conversion (2-frame TIFF) and skipped files stay.
 sips -s format tiff a.jpg --out f1.tiff >/dev/null && sips -s format tiff c.jpg --out f2.tiff >/dev/null
 tiffutil -cat f1.tiff f2.tiff -out two.tiff 2>/dev/null
 tfresh m65 two.tiff locked.pdf bad.mp4
-expect "M6-5 tiff" "$(tdrop PNG "$MNT/m65/two.tiff")" "Last: two.png (1 of 1)"
+expect "M6-5 tiff" "$(tdrop PNG "$MNT/m65/two.tiff")" "Last: two.png (1 of 1, 1 partial)"
 expect "M6-5 locked" "$(tdrop PNG "$MNT/m65/locked.pdf")" "Skipped 1 of 1: password protected"
 expect "M6-5 bad" "$(tdrop MP4 "$MNT/m65/bad.mp4")" "Skipped 1 of 1: not supported by macOS"
 for f in two.tiff locked.pdf bad.mp4; do kept "M6-5 $f" "$MNT/m65/$f"; done

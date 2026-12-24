@@ -56,8 +56,8 @@ public enum SkipReason: Equatable, Sendable, CustomStringConvertible {
         switch self {
         case .notImage: "not an image"
         case .unreadable: "can't read"
-        case .already(let format): "already \(format.rawValue)"
-        case .alreadyPDF: "already PDF"
+        case .already(let format): "already a \(format.rawValue), nothing to do"
+        case .alreadyPDF: "already a PDF, nothing to do"
         case .locked: "password protected"
         case .noText: "no text found"
         case .pageLimit: "page limit"
@@ -66,7 +66,8 @@ public enum SkipReason: Equatable, Sendable, CustomStringConvertible {
         case .drm: "DRM protected"
         case .noVideo: "no video"
         case .noAudio: "no audio"
-        case .alreadyAV(let target): "already \(target.rawValue)"
+        case .alreadyAV(.hevc): "already HEVC, nothing to do"
+        case .alreadyAV(let target): "already \(target == .mp4 || target == .m4a ? "an" : "a") \(target.rawValue), nothing to do"
         }
     }
 }

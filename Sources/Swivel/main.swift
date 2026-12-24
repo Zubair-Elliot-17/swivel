@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var dropURLs: [UUID: [URL]] = [:]  // what each running batch uses, so trashing skips a file another drop holds
     private var lineOwner: UUID?  // the newest drop; only it writes the Last line and Reveal
     private var cancelling = false  // after Cancel conversions, until all batches end or a new drop starts
+    private var warning = false  // a drop had a problem; cleared when the menu opens or a new drop starts
+    private let notice = NoticePanel()
     private var qaMode = false
     private let defaults = AppDefaults.make(environment: ProcessInfo.processInfo.environment)
     private lazy var settings = SettingsWindow(defaults: defaults)
@@ -122,6 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         loginItem.refresh()  // the user can change it in System Settings at any time
         finderTap?.refresh()
+        warning = false
+        updateIcon()
     }
 
     @objc private func openWelcome() {
@@ -174,8 +178,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let trash = TrashSetting.read(defaults)  // once per drop, like quality
         busy += 1
         cancelling = false
+        warning = false
         updateIcon()
         lineOwner = id
+        lastDropLine.title = "Converting…"
+        revealTargets = []
+        revealItem.isEnabled = false
         dropURLs[id] = urls
         drops[id] = Task { @MainActor in
             let outcomes = await job()
@@ -192,6 +200,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             busy -= 1
             if busy == 0 { cancelling = false }
+            if summary.needsAttention, !qaMode {
+                // Shown for every batch: an older drop's problem never reaches the Last line.
+                warning = true
+                notice.show(summary.menuLine)
+            }
             updateIcon()
             if qaMode {
                 print(summary.menuLine)
@@ -230,6 +243,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cancelItem.isEnabled = busy > 0 && !cancelling
         statusItem.button?.image = busy > 0
             ? NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "Swivel, converting")
+            : warning
+            ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Swivel, the last drop had a problem")
             : NSImage(systemSymbolName: "circle.circle", accessibilityDescription: "Swivel")
     }
 

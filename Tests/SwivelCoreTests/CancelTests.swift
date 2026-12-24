@@ -15,7 +15,7 @@ private func expectAllCancelled(_ outcomes: [Outcome], _ urls: [URL], sourceLoca
     #expect(outcomes == urls.map { .failed(source: $0, reason: "cancelled") }, sourceLocation: sourceLocation)
     let s = BatchSummary(outcomes)
     #expect(s.converted + s.skipped + s.failed == urls.count, sourceLocation: sourceLocation)
-    #expect(s.menuLine == "Failed: \(urls[0].lastPathComponent): cancelled (0 of \(urls.count) converted)", sourceLocation: sourceLocation)
+    #expect(s.menuLine == "Cancelled (0 of \(urls.count) converted)", sourceLocation: sourceLocation)
 }
 
 @Test func cancelledImageBatchConvertsNothing() async throws {
@@ -92,7 +92,7 @@ private func expectAllCancelled(_ outcomes: [Outcome], _ urls: [URL], sourceLoca
     let outcomes = await task.value
     #expect(outcomes.dropFirst().allSatisfy { if case .failed(_, "cancelled", nil) = $0 { true } else { false } }, "\(outcomes)")
     let s = BatchSummary(outcomes)
-    #expect(s.menuLine == "Failed: b.mov: cancelled (1 of 5 converted)")
+    #expect(s.menuLine == "Cancelled (1 of 5 converted)")
     #expect(s.converted + s.skipped + s.failed == 5)
     #expect(s.outputs.map(\.lastPathComponent) == ["a.mp4"])
     #expect(try files(in: dir) == ["a.mov", "b.mov", "c.mov", "d.mov", "e.mov", "a.mp4"])

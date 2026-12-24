@@ -212,7 +212,7 @@ struct ConvertTestError: Error, CustomStringConvertible {
     #expect(try output(outcomes[0]).lastPathComponent == "a.mp4")
     #expect(outcomes[1] == .skipped(source: voice, .noVideo))
     #expect(seen.withLock { $0 } == ["a.mov"])
-    #expect(BatchSummary(outcomes).menuLine == "Last: a.mp4 (1 of 2, 1 skipped)")
+    #expect(BatchSummary(outcomes).menuLine == "Last: a.mp4 (1 of 2, 1 skipped: no video)")
 }
 
 // MARK: WAV (AC 8)
