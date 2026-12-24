@@ -13,7 +13,7 @@ A Mac menu-bar file converter. Start dragging a file, tap a modifier key, and a 
 ![Swift, SwiftUI and AppKit](https://img.shields.io/badge/Swift%20%C2%B7%20SwiftUI%20%C2%B7%20AppKit-16181d?style=flat-square&labelColor=16181d&color=f28c38)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-16181d?style=flat-square&labelColor=16181d&color=3d7bff)
 ![Runs locally](https://img.shields.io/badge/runs-100%25%20locally-16181d?style=flat-square&labelColor=16181d&color=8fc79a)
-![300 tests](https://img.shields.io/badge/tests-300%20%2B%20113%20QA%20checks-16181d?style=flat-square&labelColor=16181d&color=c9a2f2)
+![Unit tests and scripted QA](https://img.shields.io/badge/tests-unit%20%2B%20scripted%20QA-16181d?style=flat-square&labelColor=16181d&color=c9a2f2)
 
 <img src="docs/wheel.png" alt="A Finder window with three photos. Sunset hike.jpg is selected and Swivel's wheel is open beside it, with PNG, JPEG, HEIC, WebP, TIFF, PDF and Text slices; JPEG is highlighted." width="700">
 
@@ -43,22 +43,22 @@ Converting a file on a Mac usually means opening it in Preview, finding Export, 
 ## How it works
 
 1. Start dragging a file from Finder.
-2. Tap Shift or Control. A wheel opens under the pointer, with slices for that kind of file: images get PNG, JPEG, HEIC, WebP, TIFF, PDF and Text; video gets MP4, HEVC, MOV, GIF, M4A and WAV; audio gets M4A and WAV.
+2. Once the drag has started, tap Shift or Control. A wheel opens under the pointer, with slices for that kind of file: images get PNG, JPEG, HEIC, WebP, TIFF, PDF and Text; video gets MP4, HEVC, MOV, GIF, M4A and WAV; audio gets M4A and WAV.
 3. Drop on a slice. The new file appears next to the source as `name.ext`, then `name 2.ext`, and never overwrites anything.
 
-There's also a no-drag mode: select files in Finder and tap Shift on its own, then click a slice. The menu-bar icon shows progress, the last result, Reveal in Finder and Cancel.
+There's also a no-drag mode: select files in Finder and tap Shift on its own, then click a slice. The menu-bar menu shows progress, the last result, Reveal in Finder and Cancel. If a file fails, is skipped or only partly converts, a short message says why and the menu-bar icon turns into a warning until you open the menu.
 
 ## Design decisions
 
-- **No Accessibility permission.** Swivel watches the drag pasteboard and polls the modifier keys instead of installing an event tap. The only permission it asks for is Automation access to Finder, and only for the no-drag mode.
+- **No Accessibility permission.** Swivel watches the drag pasteboard and polls the modifier keys instead of installing an event tap. The no-drag mode needs Automation access to Finder. The first time Swivel saves into Desktop, Documents, Downloads, or an external or network drive, macOS may also ask you to allow that folder; if you decline, conversions there fail with "no permission".
 - **A tap, not a hold.** A key already held when the drag started (Shift from a multi-select, say) doesn't count. Only a fresh press opens the wheel, so the wheel never pops up by accident.
-- **One wheel per kind of file.** Labels follow the file: an `.m4a` dropped on M4A says "Convert", a movie says "Extract audio". You can reorder or hide slices per kind in Settings.
+- **One wheel per kind of file.** Slices show the format name only; VoiceOver hears the full action, which follows the file: "Convert to M4A" for a song, "Extract audio as M4A" for a movie. You can reorder or hide slices per kind in Settings.
 - **System frameworks first.** ImageIO for images, PDFKit for PDFs, Vision for text recognition, AVFoundation for audio and video. The only bundled library is libwebp, because macOS can read WebP but can't write it. That also sets the limits: no MKV or WebM input and no MP3 output.
-- **Trash only what was fully converted.** With *Move original to Trash* on, a source goes to the Trash only when every page, frame, track and channel made it into the output. Extractions (Text, GIF, audio from video) and anything partial keep the original, and the menu line says how many files stayed.
+- **Trash only what was fully converted.** With *Move original to Trash* on, a source goes to the Trash only when every page, frame, track and channel made it into the output. Extractions (Text, GIF, audio from video) and anything partial keep the original, and the menu line counts any file that should have moved but couldn't.
 
 ## Build
 
-Swivel is a Swift package with two targets: `SwivelCore`, the converters and the pure logic (wheel geometry, trigger rules, what may be trashed), and `Swivel`, the menu-bar app. That split keeps almost all the behaviour testable without a running app. I built it in six milestones, each with a short design note in [`docs/designs/`](docs/designs):
+Swivel is a Swift package with two targets: `SwivelCore`, the converters and the pure logic (wheel geometry, trigger rules, what may be trashed), and `Swivel`, the menu-bar app. That split keeps almost all the behaviour testable without a running app. I built it in seven milestones, each with a short design note in [`docs/designs/`](docs/designs):
 
 | Milestone | What it added |
 | --------- | ------------- |
@@ -68,11 +68,12 @@ Swivel is a Swift package with two targets: `SwivelCore`, the converters and the
 | M4 | Audio and video, with progress and Cancel |
 | M5 | Settings (wheel layouts, quality) and Open at Login |
 | M6 | Move original to Trash, and a choice of trigger key |
+| M7 | The 1.0 release: packaging, the welcome window and private logs |
 
 ## How I checked it
 
-- **300 unit tests** for the converters, geometry, trigger rules, settings parsing and the trash rules, including hostile input: junk settings, broken PDFs, 384 kHz audio, files that vanish mid-batch.
-- **113 scripted QA checks** (`scripts/qa.sh`) that run real drops through the built app on throwaway disk images, including a read-only volume and one with no usable Trash.
+- **Unit tests** for the converters, geometry, trigger rules, settings parsing and the trash rules, including hostile input: junk settings, broken PDFs, 384 kHz audio, files that vanish mid-batch.
+- **Scripted QA checks** (`scripts/qa.sh`) that run real drops through the built app on throwaway disk images, including a read-only volume and one with no usable Trash.
 - **UI rows driven for real** with synthetic mouse and key events and the accessibility tree: the wheel, the Finder tap, Settings, and VoiceOver's spoken output read back from its caption panel.
 - Every milestone went through a separate code review and security review before it merged. Each "doesn't happen" check also had a matching "does happen" check.
 
@@ -107,10 +108,21 @@ To build it yourself, see [Build it](#build-it).
 
 ### Triggers
 
-- **During a drag:** start dragging a file from Finder, then tap Shift or Ctrl (or only the one chosen under Settings > General). The wheel opens under the pointer; drop on a format.
+- **During a drag:** start dragging a file from Finder, then tap Shift or Ctrl after the drag starts (or only the one chosen under Settings > General). The wheel opens under the pointer; drop on a format.
 - **No drag, in Finder:** select files in a Finder window or on the Desktop, then tap Shift or Ctrl on its own. The wheel opens at the pointer; click a format. Click outside, tap again or switch apps to dismiss.
 
 The no-drag mode reads the Finder selection through Apple events, so it needs Automation access to Finder. Choose **Enable tap in Finder…** in the menu-bar menu once and click Allow. If you chose Don't Allow, the item opens System Settings > Privacy & Security > Automation instead.
+
+### What it converts
+
+| Input | Works with | Limits |
+| ----- | ---------- | ------ |
+| Images | What macOS can read: PNG, JPEG, HEIC, WebP, TIFF, GIF, BMP, AVIF, PSD, camera RAW and more. Not SVG. | 200 megapixels. Only the first frame of an animated GIF or multi-page TIFF, except that PDF takes every frame and Text reads every TIFF page. |
+| PDF | Images (one per page, 150 dpi) and Text | The first 100 pages, and about 2,000 megapixels rendered per file. A combined PDF made from images stops at 500 pages. |
+| Video | What macOS can play: MOV, MP4, M4V, MPEG, TS and more. Not MKV or WebM; most AVI files fail. | GIF: clips up to 30 s, at 10 fps, longest side 480 px. |
+| Audio | MP3, M4A, WAV, AIFF, FLAC, Opus and more | WAV: 16-bit, at most stereo, up to 4 GB. |
+
+A file cut short by a limit is marked "partial" in the result. Folders, documents, archives and other files that can't convert get a message instead of a wheel. Drags straight out of Photos or Mail aren't supported; save the file first.
 
 ### Settings
 
