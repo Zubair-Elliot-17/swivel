@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 
@@ -25,7 +26,12 @@ public enum Trash {
     }
 
     public static func mayLoseUnseen(_ url: URL, _ target: AVTarget) async -> Bool {
-        SwivelCore.mayLoseUnseen(await Converter.probe(url), target)
+        let p = await Converter.probe(url)
+        if SwivelCore.mayLoseUnseen(p, target) { return true }
+        // A planned copy that Passthrough refuses was re-encoded instead.
+        guard avDecision(p, target) == .remux, target.needsVideo,
+              let copy = Converter.routes(target, remux: true).first else { return false }
+        return !(await AVAssetExportSession.compatibility(ofExportPreset: copy.preset, with: Converter.mediaAsset(url), outputFileType: copy.fileType))
     }
 
     /// A `.movie` type or any video track; extracting audio from such a file keeps it.
