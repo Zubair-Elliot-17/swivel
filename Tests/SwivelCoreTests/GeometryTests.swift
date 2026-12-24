@@ -73,6 +73,33 @@ func audioKindForAudio(name: String) {
     #expect(Geometry.kind(for: [f(name)]) == .audio)
 }
 
+// EG1: names alone decide, so nothing here exists on disk.
+@Test(arguments: ["notes.txt", "report.docx", "a.zip", "logo.svg", "clip.mkv", "clip.webm", "CLIP.MKV", "clip.wmv", "tune.mid", "list.m3u"])
+func knownUnconvertibleFilesAreRefused(name: String) {
+    let ext = (name as NSString).pathExtension.lowercased()
+    #expect(Geometry.refusal(for: [f(name)]) == "Swivel can't convert .\(ext) files")
+}
+
+@Test func foldersAreRefused() {
+    let folder = URL(fileURLWithPath: "/nonexistent/swivel/holiday.png", isDirectory: true)
+    #expect(Geometry.refusal(for: [folder]) == "Swivel can't convert folders")
+    #expect(Geometry.refusal(for: [folder, f("a.txt")]) == "Swivel can't convert folders")
+}
+
+// Opus and Vorbis .ogg files and Motion JPEG .avi files do convert, so those containers keep their wheel.
+@Test(arguments: ["IMG_0001", "x.unknownext", "doc.pdf", "a.png", "a.JPG", "a.heic", "a.webp", "a.cr2", "a.dng", "a.psd", "a.avif", "a.gif",
+                  "a.tif", "clip.mov", "clip.mp4", "clip.m4v", "clip.avi", "clip.mts", "a.mp3", "a.opus", "a.ogg", "a.flac", "a.wav", "a.aiff"])
+func filesThatMayConvertGetAWheel(name: String) {
+    #expect(Geometry.refusal(for: [f(name)]) == nil)
+}
+
+@Test func oneConvertibleFileIsEnoughAndPicksTheKind() {
+    #expect(Geometry.refusal(for: []) == nil)
+    #expect(Geometry.refusal(for: [f("notes.txt"), f("clip.mov")]) == nil)
+    #expect(Geometry.kind(for: [f("notes.txt"), f("clip.mov")]) == .video)
+    #expect(Geometry.kind(for: [f("clip.mkv"), f("a.png")]) == .image)
+}
+
 @Test func mixedDropTakesTheFirstFilesKind() {
     #expect(Geometry.kind(for: [f("clip.mov"), f("a.png")]) == .video)
     #expect(Geometry.kind(for: [f("a.m4a"), f("clip.mov")]) == .audio)

@@ -64,7 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         NSApp.mainMenu = mainMenu()
 
-        let wheel = WheelPanel(defaults: defaults) { [weak self] name, urls in self?.drop(name, urls) }
+        let wheel = WheelPanel(defaults: defaults, onRefuse: { [notice] in
+            log.notice("refused: nothing in the drag or selection can convert")
+            notice.show($0)
+        }) { [weak self] name, urls in self?.drop(name, urls) }
         let dragMonitor = DragMonitor(
             defaults: defaults,
             onState: { [dragLine] in dragLine.title = "Drag: \($0)" },

@@ -149,3 +149,39 @@ func dropAcceptsEveryMaskButMove(mask: NSDragOperation, expected: NSDragOperatio
         #expect(view.draggingUpdated(FakeDrag([f("a.jpg")], mask: mask)) == [])
     }
 }
+
+// EG1: nothing convertible means a message and no wheel, for the tap and the drag.
+@MainActor @Test func unconvertibleFilesGetAMessageInsteadOfAWheel() {
+    withLayouts([:]) { d in
+        var messages: [String] = [], drops = 0
+        let wheel = WheelPanel(defaults: d, onRefuse: { messages.append($0) }) { _, _ in drops += 1 }
+        defer { wheel.hide() }
+        let view = wheel.view
+        wheel.showForClick(at: .zero, urls: [f("a.docx")])
+        #expect(view.clickURLs == nil && view.window?.isVisible == false)
+
+        wheel.show(at: .zero)
+        #expect(view.window?.isVisible == true)
+        let drag = FakeDrag([f("a.zip")], at: view.labelCenter(0))
+        #expect(view.draggingEntered(drag) == [])
+        #expect(view.draggingUpdated(drag) == [])
+        #expect(view.highlight == nil && view.window?.isVisible == false)
+        #expect(messages == ["Swivel can't convert .docx files", "Swivel can't convert .zip files"])
+
+        // The next drag starts clean.
+        wheel.show(at: .zero)
+        let photo = FakeDrag([f("a.jpg")], at: view.labelCenter(0))
+        #expect(view.draggingEntered(photo) == .copy)
+        #expect(view.performDragOperation(photo))
+        #expect(drops == 1 && messages.count == 2)
+    }
+}
+
+@MainActor @Test func noticeShowsTheTextWithoutTakingFocusOrClicks() {
+    let notice = NoticePanel()
+    defer { notice.panel.orderOut(nil) }
+    notice.show("Skipped 1 of 1: no text found")
+    #expect(notice.label.stringValue == "Skipped 1 of 1: no text found")
+    #expect(notice.panel.isVisible && !notice.panel.canBecomeKey && notice.panel.ignoresMouseEvents)
+    #expect(notice.panel.frame.width > 100 && notice.panel.frame.height > 20)
+}
