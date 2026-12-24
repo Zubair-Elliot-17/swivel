@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 swift build -c release
 APP=build/Swivel.app
 rm -rf "$APP"
-VERSION=1.0.0
+VERSION=1.0.1
 BUILD=$(git rev-list --count HEAD)  # monotonic on main
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Swivel" "$APP/Contents/MacOS/Swivel"

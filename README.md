@@ -87,7 +87,7 @@ Swivel is a Swift package with two targets: `SwivelCore`, the converters and the
 
 Swivel needs macOS 14 or later on Apple Silicon.
 
-1. Download `Swivel-1.0.0.zip` from [Releases](https://github.com/Zubair-Elliot-17/swivel/releases) and double-click it to unzip.
+1. Download `Swivel-1.0.1.zip` from [Releases](https://github.com/Zubair-Elliot-17/swivel/releases) and double-click it to unzip.
 2. Drag **Swivel** into your **Applications** folder. Do this before you open it.
 3. Double-click Swivel in Applications. macOS says it can't verify the app, because Swivel isn't notarized by Apple (that needs a paid developer account). Click **Done**.
 4. Open **System Settings > Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to "Swivel was blocked". Confirm with your password, then click **Open Anyway** again. The button only shows for about an hour after step 3.

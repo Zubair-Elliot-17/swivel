@@ -23,7 +23,7 @@ case $mode in
     # Info.plist, Resources, credits text (AC 4) and the icon read back from the .icns (AC 5).
     plist="$app/Contents/Info.plist" res="$app/Contents/Resources"
     key() { plutil -extract "$1" raw -o - "$plist" 2>/dev/null; }
-    [ "$(key CFBundleShortVersionString)" = 1.0.0 ] || no "CFBundleShortVersionString is '$(key CFBundleShortVersionString)'"
+    [ "$(key CFBundleShortVersionString)" = 1.0.1 ] || no "CFBundleShortVersionString is '$(key CFBundleShortVersionString)'"
     [[ "$(key CFBundleVersion)" =~ ^[1-9][0-9]*$ ]] || no "CFBundleVersion is '$(key CFBundleVersion)'"
     [ "$(key CFBundleIconFile)" = AppIcon ] || no "CFBundleIconFile is '$(key CFBundleIconFile)'"
     [ "$(key NSHumanReadableCopyright)" = "Copyright © 2026 Zubair Elliot. MIT License." ] || no "NSHumanReadableCopyright is '$(key NSHumanReadableCopyright)'"
