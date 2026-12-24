@@ -16,7 +16,7 @@ public func menuReason(for error: Error) -> String {
     if error is CancellationError { return "cancelled" }
     let ns = error as NSError
     switch (ns.domain, ns.code) {
-    case (NSCocoaErrorDomain, CocoaError.fileWriteNoPermission.rawValue), (NSPOSIXErrorDomain, Int(EACCES)):
+    case (NSCocoaErrorDomain, CocoaError.fileWriteNoPermission.rawValue), (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)):
         return "no permission"
     case (NSCocoaErrorDomain, CocoaError.fileWriteOutOfSpace.rawValue), (NSPOSIXErrorDomain, Int(ENOSPC)),
          (AVFoundationErrorDomain, AVError.diskFull.rawValue):

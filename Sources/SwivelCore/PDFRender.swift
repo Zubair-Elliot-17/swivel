@@ -20,6 +20,7 @@ extension Converter {
         var outputs: [URL] = [], spent = 0
         for i in 0..<min(count, maxPages) {
             do {
+                try Task.checkCancellation()
                 guard let page = doc.page(at: i) else { throw ConvertError("couldn't read PDF") }
                 guard spend(&spent, try renderSize(page, dpi: 150), max: maxPixels) else {
                     logBudget(source, skipped: min(count, maxPages) - i, max: maxPixels)
@@ -31,10 +32,10 @@ extension Converter {
                 let suffix = count == 1 ? "" : " page " + String(repeating: "0", count: String(count).count - number.count) + number
                 outputs.append(try claim(data, source: source, ext: target.fileExtension, suffix: suffix))
             } catch {
-                guard case .failed(_, let reason, let detail) = failed(source, error), !outputs.isEmpty else { return failed(source, error) }
-                // shortcut: pages already written stay on disk (same policy as claim), named here for the log.
-                let written = outputs.map(\.lastPathComponent).joined(separator: ", ")
-                return .failed(source: source, reason: reason, detail: "\(detail ?? reason); wrote \(written)")
+                guard !outputs.isEmpty else { return failed(source, error) }
+                // Pages already written stay on disk, so the source is partial, like one cut by a cap.
+                convertLog.notice("\(source.lastPathComponent, privacy: .private): stopped at page \(i + 1) of \(count) (\(error.localizedDescription, privacy: .private))")
+                break
             }
         }
         return .converted(source: source, outputs: outputs, complete: outputs.count == count)

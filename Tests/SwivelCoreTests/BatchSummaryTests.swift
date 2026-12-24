@@ -65,6 +65,7 @@ func countsSumToInput(outcomes: [Outcome]) {
     (CocoaError(.fileWriteVolumeReadOnly), "read-only volume"),
     (POSIXError(.ENOSPC), "disk full"),
     (POSIXError(.EACCES), "no permission"),
+    (POSIXError(.EPERM), "no permission"),
     (POSIXError(.EROFS), "read-only volume"),
     (NSError(domain: "x", code: 1, userInfo: [NSLocalizedDescriptionKey: "too large (max 200 MP)"]), "too large (max 200 MP)"),
     (NSError(domain: "x", code: 1, userInfo: [NSLocalizedDescriptionKey: String(repeating: "a", count: 61)]),

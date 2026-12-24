@@ -17,7 +17,7 @@ import Testing
     #expect(wavFormat(rate: 192_000, channels: 1) == (192_000, 1))
     // 1 h at 1 GHz would be over 4 GiB; at the clamped 192 kHz it is ~1.4 GB, so it fits.
     var p = AVProbe()
-    (p.contentType, p.opened, p.playable, p.hasAudio, p.duration, p.audioRate, p.audioChannels) = (.mpeg4Audio, true, true, true, 3_600, 1e9, 1)
+    (p.contentType, p.opened, p.audioPlayable, p.hasAudio, p.duration, p.audioRate, p.audioChannels) = (.mpeg4Audio, true, true, true, 3_600, 1e9, 1)
     #expect(avDecision(p, .wav) == .encode)
 }
 

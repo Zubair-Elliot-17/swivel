@@ -74,6 +74,7 @@ extension Converter {
                 // Q1: HEIC/WebP decode to huge Flate pages, so they go in as JPEG q0.85; JPEG bytes pass through as-is.
                 let lossy = [UTType.heic, .heif, .webP].contains { type.conforms(to: $0) }
                 for i in 0..<min(count, room) {
+                    if Task.isCancelled { break }  // the check after the loop reports every source cancelled
                     guard let frame = CGImageSourceCreateImageAtIndex(src, i, nil) else { throw ConvertError("couldn't read image") }
                     let image = lossy && !hasAlpha(frame) ? jpegBacked(frame) ?? frame : frame
                     let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]

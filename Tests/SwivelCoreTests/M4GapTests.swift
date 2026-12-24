@@ -13,6 +13,7 @@ private func healthyMov(_ change: (inout AVProbe) -> Void = { _ in }) -> AVProbe
     p.contentType = .quickTimeMovie
     p.opened = true
     p.playable = true
+    p.audioPlayable = true
     p.duration = 2
     (p.videoStart, p.videoDuration) = (0, 2)
     p.hasVideo = true

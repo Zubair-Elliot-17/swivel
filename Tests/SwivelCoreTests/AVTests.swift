@@ -12,6 +12,7 @@ private func movProbe(_ change: (inout AVProbe) -> Void = { _ in }) -> AVProbe {
     p.contentType = .quickTimeMovie
     p.opened = true
     p.playable = true
+    p.audioPlayable = true
     p.duration = 2
     (p.videoStart, p.videoDuration) = (0, 2)
     p.hasVideo = true
@@ -49,6 +50,20 @@ private let huge = Double(CMTime(value: .max, timescale: 1).seconds)
     #expect(avDecision(movProbe { $0.videoCodec = fourCC("hev1") }, .hevc) == .encode)
     #expect(avDecision(movProbe { $0.audioCodec = kAudioFormatLinearPCM }, .m4a) == .encode)
     #expect(avDecision(movProbe { $0.contentType = .mpeg4Movie }, .mov) == .remux)
+}
+
+// Only AAC (or no audio) is passed through to MP4: PCM in an MP4 won't play in many apps.
+@Test(arguments: [
+    (kAudioFormatMPEG4AAC as AudioFormatID?, AVDecision.remux), (kAudioFormatMPEG4AAC_HE, .remux), (kAudioFormatLinearPCM, .encode),
+    (kAudioFormatAC3, .encode), (nil, .encode),
+])
+func mp4RemuxNeedsAACOrNoAudio(codec: AudioFormatID?, expected: AVDecision) {
+    for (video, target) in [("avc1", AVTarget.mp4), ("hvc1", .hevc)] {
+        #expect(avDecision(movProbe { $0.videoCodec = fourCC(video); $0.audioCodec = codec }, target) == expected)
+        #expect(avDecision(movProbe { $0.videoCodec = fourCC(video); $0.audioCodec = nil; $0.hasAudio = false }, target) == .remux)
+    }
+    // A MOV holds PCM fine.
+    #expect(avDecision(movProbe { $0.contentType = .mpeg4Movie; $0.audioCodec = codec }, .mov) == .remux)
 }
 
 @Test func alreadyTargets() {
@@ -131,7 +146,10 @@ func badDurationsSkip(target: AVTarget) {
 func undecodableAndProtected(target: AVTarget) {
     // VP9-in-MP4 opens and claims to be exportable but isn't playable: MOV passthrough included.
     let vp9 = movProbe { $0.contentType = .mpeg4Movie; $0.playable = false; $0.videoCodec = fourCC("vp09") }
-    #expect(avDecision(vp9, target) == .skip(.codec))
+    // Its AAC track still decodes, so audio targets go on.
+    #expect(avDecision(vp9, target) == (target.needsVideo ? .skip(.codec) : target == .m4a ? .remux : .encode))
+    let badAudio = movProbe { $0.contentType = .mpeg4Movie; $0.videoCodec = fourCC("hvc1"); $0.audioPlayable = false }
+    if !target.needsVideo { #expect(avDecision(badAudio, target) == .skip(.codec)) }
     #expect(avDecision(movProbe { $0.protected = true }, target) == .skip(.drm))
     // DRM is checked before tracks and playability.
     #expect(avDecision(movProbe { $0.protected = true; $0.playable = false; $0.hasVideo = false; $0.hasAudio = false }, target) == .skip(.drm))

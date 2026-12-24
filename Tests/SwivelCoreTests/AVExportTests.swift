@@ -352,3 +352,27 @@ private struct GIFReadBack {
     #expect(outcome == .failed(source: src, reason: "cancelled"))
     #expect(try files(in: dir) == ["clip.mov"])
 }
+
+@Test func pcmMovieBecomesAnMP4WithAAC() async throws {
+    let dir = try makeScratch()
+    defer { cleanUp(dir) }
+    let src = try await AVFixture.write("clip.mov", in: dir, pcm: true)
+    let out = try output(await Converter.convertAV(src, to: .mp4))
+    #expect(try await AVFixture.codec(out, .audio) == "aac ")
+    #expect(try await AVFixture.codec(out, .video) == "avc1")
+}
+
+// The picture's codec is renamed to one nobody has: no video target works, but the AAC track still comes out.
+@Test func audioComesOutOfAMovieWhoseVideoCannotDecode() async throws {
+    let dir = try makeScratch()
+    defer { cleanUp(dir) }
+    let src = try await AVFixture.write("clip.mov", in: dir)
+    var bytes = try Data(contentsOf: src)
+    while let r = bytes.range(of: Data("avc1".utf8)) { bytes.replaceSubrange(r, with: Data("zzz1".utf8)) }
+    try bytes.write(to: src)
+    #expect(await Converter.convertAV(src, to: .mp4) == .skipped(source: src, .codec))
+    for target in [AVTarget.m4a, .wav] {
+        let out = try output(await Converter.convertAV(src, to: target))
+        #expect(abs(try await AVFixture.duration(out) - 2) < 0.1)
+    }
+}
